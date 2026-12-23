@@ -1,0 +1,7 @@
+{
+    "versionCode":  17,
+    "versionName":  "1.5.3",
+    "apkUrl":  "https://github.com/elchuki4777/ca-tv/releases/download/v1.5.3/CA-TV-v1.5.3.apk",
+    "notes":  "Cada película y serie sale una sola vez, ya sin repetidas. En su página, el botón Idioma muestra todos los idiomas que tiene y la reproduce en el que escojas. Si se corta la conexión, la película sigue sola donde iba.",
+    "notesEn":  "Each movie and series now shows up only once, with no repeats. On its page, the Language button shows every language it has and plays it in the one you pick. If the connection drops, the movie picks up where it was."
+}
