@@ -1,0 +1,139 @@
+* { box-sizing: border-box; margin: 0 }
+:root {
+  --fondo: #070606; --panel: #151010; --linea: #321a1a; --rojo: #d40707; --vivo: #ff2d2d; --texto: #d6cfcf; --blanco: #fff;
+  --letra: "Archivo", system-ui, "Segoe UI", Roboto, sans-serif;
+}
+html { scroll-behavior: smooth; -webkit-text-size-adjust: 100% }
+body { background: var(--fondo); color: var(--texto); font: 400 18px/1.55 var(--letra); overflow-x: clip }
+img, svg { display: block }
+h1, h2, h3 { color: var(--blanco); font-stretch: 118%; font-style: italic; text-wrap: balance }
+h1 { font-size: clamp(34px, 5vw, 60px); font-weight: 850; line-height: 1.03; letter-spacing: -.015em }
+h2 { font-size: clamp(30px, 4vw, 46px); font-weight: 850; line-height: 1.06; letter-spacing: -.012em }
+h3 { font-size: clamp(23px, 2.6vw, 30px); font-weight: 780; line-height: 1.14 }
+b { color: var(--blanco); font-weight: 650 }
+p { max-width: 36em; text-wrap: pretty }
+a { color: inherit }
+a:focus-visible { outline: 3px solid var(--blanco); outline-offset: 4px }
+.ancho { width: 100%; max-width: 1168px; margin-inline: auto; padding-inline: 24px }
+
+/* Barra de arriba */
+.barra { position: sticky; top: 0; z-index: 5; background: var(--fondo); border-bottom: 1px solid var(--linea) }
+.barra .ancho { display: flex; align-items: center; gap: 4px; height: 64px }
+.barra .marca { margin-right: auto; border-radius: 6px }
+.barra .marca img { width: 63px; height: 46px }
+.barra a:not(.marca) { display: inline-flex; align-items: center; min-height: 44px; padding: 0 12px; font-size: 16px; font-weight: 600; white-space: nowrap; text-decoration: none; border-radius: 10px }
+.barra a[aria-current] { color: var(--blanco); box-shadow: inset 0 -3px var(--rojo); border-radius: 0 }
+.barra .wa { gap: 9px; background: var(--rojo); color: var(--blanco); margin-left: 8px }
+.barra .wa svg { width: 21px; height: 21px }
+.barra .idioma { gap: 7px } .barra .idioma svg { width: 19px; height: 19px } .barra .corto { display: none }
+@media (hover: hover) { .barra a:hover { color: var(--blanco) } .barra .wa:hover, .numero:hover { background: #ee1111 } }
+@media (max-width: 599px) {
+  .barra .ancho { padding-inline: 16px 12px; gap: 0 }
+  .barra a:not(.marca) { padding: 0 7px; font-size: 15px }
+  .barra .marca img { width: 52px; height: 38px }
+  .barra .idioma { gap: 4px } .barra .idioma svg { width: 17px; height: 17px } .barra .largo { display: none } .barra .corto { display: inline }
+  .barra .wa { margin-left: 4px; width: 44px; flex: none; justify-content: center }
+  .barra .wa span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%) }
+}
+
+/* Rayos rojos, los mismos del logo */
+.rayos {
+  --t: clamp(220px, 60vmin, 600px);
+  --rayo: #2a0000 0, #6d0000 17%, #ff1a1a 22%, #ff1a1a 22.4%, #1c000066 23%, #3d0000 38%, #d01010 45%, #d01010 45.3%, #30000055 46.5%, transparent 58%;
+  position: absolute; inset: 0; z-index: -1;
+  background: linear-gradient(135deg, var(--rayo)) top left / var(--t) var(--t) no-repeat, linear-gradient(315deg, var(--rayo)) bottom right / var(--t) var(--t) no-repeat;
+}
+
+/* Inicio */
+.portada { position: relative; z-index: 0; border-bottom: 1px solid var(--linea) }
+.portada .ancho { display: grid; gap: 26px; padding-block: 36px 60px }
+.portada .logo { width: min(250px, 66vw); height: auto; margin-inline: auto }
+.portada .intro { display: grid; gap: 12px }
+.teles { list-style: none; padding: 0; display: grid; gap: 14px; margin-top: 12px }
+.teles a { display: grid; grid-template-columns: 84px 1fr 22px; align-items: center; gap: 18px; padding: 18px 20px; background: var(--panel); border: 1px solid #4a2020; border-radius: 14px; text-decoration: none; line-height: 1.35; transition: background-color .15s, border-color .15s }
+.teles strong { display: block; color: var(--blanco); font-size: 23px; font-weight: 780; font-style: italic; font-stretch: 118%; line-height: 1.2 }
+.teles .dibujo { width: 84px; height: 66px }
+.teles .ir { width: 22px; height: 22px }
+@media (hover: hover) { .teles a:hover { background: #211212; border-color: var(--vivo) } }
+@media (max-width: 599px) {
+  .teles a { grid-template-columns: 62px 1fr 18px; gap: 16px; padding: 18px 16px }
+  .teles .dibujo { width: 62px; height: 49px }
+}
+
+.antes { padding-top: 28px }
+
+/* Contacto */
+.contacto .ancho { display: grid; gap: 28px; padding-block: 64px 72px }
+.contacto .datos { display: grid; gap: 16px; justify-items: start }
+.numero { display: inline-flex; align-items: center; justify-content: center; gap: 12px; min-height: 62px; padding: 10px 24px; margin-top: 6px; border-radius: 14px; background: var(--rojo); color: var(--blanco); font-size: clamp(23px, 6.6vw, 29px); font-weight: 750; font-style: italic; line-height: 1; font-variant-numeric: tabular-nums; white-space: nowrap; text-decoration: none; transition: background-color .15s }
+.numero svg { width: 29px; height: 29px; flex: none }
+.qr { display: grid; gap: 12px; justify-items: start; font-size: 16px }
+.qr img { width: 210px; height: 210px; padding: 4px; background: #fff; border-radius: 14px }
+
+/* Guías */
+.guia { position: relative; z-index: 0; border-bottom: 1px solid var(--linea); overflow: hidden }
+.guia .rayos { background: linear-gradient(315deg, var(--rayo)) bottom right / var(--t) var(--t) no-repeat; --t: clamp(190px, 34vw, 440px) }
+.guia .ancho { display: grid; gap: 28px; padding-block: 44px 48px }
+.guia .intro { display: grid; gap: 14px }
+/* El código se ve igual aquí que en la pantalla de la tele */
+.placa { display: grid; gap: 10px; justify-items: start; color: var(--blanco); font-weight: 600 }
+.placa strong { min-width: 240px; padding: 14px 34px; background: #fff; color: #101010; border: 4px solid #f0b90b; border-radius: 99px; font-size: clamp(30px, 8vw, 44px); font-weight: 650; line-height: 1.1; letter-spacing: .06em; font-variant-numeric: tabular-nums; text-align: center; white-space: nowrap }
+
+.cuerpo { padding-block: 12px 24px }
+.indice { display: none }
+.pasos { list-style: none; padding: 0; min-width: 0 }
+.paso { display: grid; gap: 22px; padding-block: 44px; scroll-margin-top: 64px }
+.paso + .paso { border-top: 1px solid var(--linea) }
+.texto { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 10px 16px }
+.texto p { grid-column: 1 / -1 }
+.n { color: var(--vivo); font-size: 60px; font-style: italic; font-weight: 900; font-stretch: 118%; line-height: .86; font-variant-numeric: tabular-nums }
+.ojo { padding: 16px 20px; background: #241a08; color: #f0e2c4; border-radius: 12px; max-width: none }
+.ojo b { color: #ffd561 }
+
+.foto { position: relative; container-type: inline-size; border-radius: 12px; overflow: hidden; background: #111; align-self: start }
+.foto::after { content: ""; position: absolute; inset: 0; border: 1px solid #ffffff2e; border-radius: inherit; pointer-events: none }
+.foto > img, .foto > svg { width: 100%; height: auto }
+.foto .marcas { position: absolute; inset: 0; height: 100% }
+.tele text { font-family: var(--letra) }
+.marcas path { fill: none; stroke-linecap: round; stroke-linejoin: round; vector-effect: non-scaling-stroke }
+.marcas .b { stroke: #fff; stroke-width: 6.5px }
+.marcas .r { stroke: #f01010; stroke-width: 3.5px }
+.num circle { fill: #f01010; stroke: #fff; stroke-width: 5 }
+.num text { fill: #fff; font: 750 36px var(--letra); text-anchor: middle }
+.aqui { position: absolute; left: 4%; right: 4%; top: 26.2%; height: 32.7%; display: grid; place-items: center; color: #101010; font-size: 9cqw; font-weight: 600; line-height: 1; letter-spacing: .05em; font-variant-numeric: tabular-nums; white-space: nowrap }
+
+.ruta { display: grid; grid-template-columns: 1fr 1fr; gap: 26px 14px }
+.ruta figure { display: grid; grid-template-rows: subgrid; grid-row: span 2; gap: 10px; margin: 0; min-width: 0 }
+.ruta figcaption { align-self: end; font-size: 17px; line-height: 1.3 }
+.ruta i { color: var(--vivo); font-weight: 800; margin-right: 4px }
+.par { display: grid; gap: 14px }
+
+.pie { border-top: 1px solid var(--linea); font-size: 16px }
+.pie .ancho { display: flex; flex-wrap: wrap; gap: 4px 26px; padding-block: 22px 30px }
+.pie a { display: inline-flex; align-items: center; min-height: 44px; text-underline-offset: 4px; text-decoration-color: #8d4a4a }
+
+@media (min-width: 700px) {
+  .marcas .b { stroke-width: 9px } .marcas .r { stroke-width: 5px }
+  .ruta .marcas .b { stroke-width: 7.5px } .ruta .marcas .r { stroke-width: 4.2px }
+  .texto { grid-template-columns: 72px 1fr; column-gap: 20px; align-items: start }
+  .texto > *, .texto p { grid-column: 2 } .texto .n { grid-column: 1; grid-row: 1 / 5; font-size: 78px }
+  .par { grid-template-columns: 1fr 1fr }
+  .ruta { gap: 30px 22px; max-width: 660px }
+  .ruta.tres, .ruta.cuatro { max-width: none; grid-template-columns: repeat(3, 1fr) }
+  .ruta.cuatro { grid-template-columns: repeat(4, 1fr); gap: 18px }
+  .contacto .ancho { grid-template-columns: 1fr auto; align-items: center; gap: 60px }
+  .guia .ancho { grid-template-columns: 1fr auto; align-items: end; gap: 48px; padding-block: 64px }
+}
+@media (min-width: 1000px) {
+  .portada .ancho { grid-template-columns: minmax(0, 1fr) 500px; align-items: center; gap: 72px; min-height: min(calc(100svh - 64px), 820px); padding-block: 48px }
+  .portada .logo { width: 100%; max-width: 540px }
+  .cuerpo { display: grid; grid-template-columns: 224px minmax(0, 1fr); gap: 64px; padding-block: 8px 40px }
+  .indice { display: block; position: sticky; top: 64px; align-self: start; padding-top: 52px }
+  .indice ol { list-style: none; padding: 0; border-left: 2px solid var(--linea) }
+  .indice a { display: flex; gap: 12px; padding: 9px 0 9px 18px; margin-left: -2px; border-left: 2px solid transparent; font-size: 16px; line-height: 1.35; text-decoration: none }
+  .indice a span { font-weight: 800; font-style: italic; min-width: 12px }
+  .indice a.aqui-va { color: var(--blanco); border-color: var(--vivo); font-weight: 600 }
+  .indice a.aqui-va span { color: var(--vivo) }
+}
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto } }
+@media (max-width: 345px) { .barra .marca img { width: 41px; height: 30px } .barra a:not(.marca) { padding: 0 5px; font-size: 14px } .barra .idioma svg { display: none } }
