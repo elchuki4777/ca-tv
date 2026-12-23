@@ -1,7 +1,7 @@
 {
-    "versionCode":  17,
-    "versionName":  "1.5.3",
-    "apkUrl":  "https://github.com/elchuki4777/ca-tv/releases/download/v1.5.3/CA-TV-v1.5.3.apk",
-    "notes":  "Cada película y serie sale una sola vez, ya sin repetidas. En su página, el botón Idioma muestra todos los idiomas que tiene y la reproduce en el que escojas. Si se corta la conexión, la película sigue sola donde iba.",
-    "notesEn":  "Each movie and series now shows up only once, with no repeats. On its page, the Language button shows every language it has and plays it in the one you pick. If the connection drops, the movie picks up where it was."
+    "versionCode": 18,
+    "versionName": "1.5.4",
+    "apkUrl": "https://github.com/elchuki4777/ca-tv/releases/download/v1.5.4/CA-TV-v1.5.4.apk",
+    "notes": "Ya puedes escoger la calidad de las películas y series, en Ajustes o con el botón Calidad mientras las ves. En automática, si tu internet va lento la app baja la calidad sola para que no se trabe. También trae mejoras de seguridad.",
+    "notesEn": "You can now choose the picture quality of movies and series, in Settings or with the Quality button while you watch. On Automatic, if your internet is slow the app lowers the quality by itself so it doesn't freeze. It also has security improvements."
 }
