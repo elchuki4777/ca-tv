@@ -3,6 +3,7 @@
   --fondo: #070606; --panel: #171111; --alto: #241818; --linea: #321a1a; --rojo: #d40707; --vivo: #ff2d2d; --texto: #d9d2d2; --tenue: #a89b9b; --blanco: #fff;
   --lado: 16px; --tabs: 58px; --arriba: env(safe-area-inset-top); --abajo: env(safe-area-inset-bottom);
   --letra: "Archivo", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --mini: min(48vw, 300px, 64dvh); --mini-h: calc(var(--mini) * 9 / 16); --piso: calc(var(--tabs) + var(--abajo) + 12px);
 }
 html { -webkit-text-size-adjust: 100%; background: var(--fondo); scrollbar-width: none }
 html::-webkit-scrollbar, .rail::-webkit-scrollbar, .chips::-webkit-scrollbar { display: none }
@@ -141,7 +142,7 @@ b, strong { color: var(--blanco); font-weight: 650 }
 .sheet .find { position: sticky; top: 0; z-index: 1; background: #2b1e1e; margin-bottom: 6px }
 .opts { min-height: 60px } .opt { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 50px; border-bottom: 1px solid #2c1d1d } .opt-n { flex: 1; min-width: 0; overflow-wrap: anywhere }
 .opt .tick { display: none; color: var(--vivo) } .opt[aria-pressed=true] { color: var(--blanco); font-weight: 650 } .opt[aria-pressed=true] .tick { display: block } 
-.opt.wait { gap: 12px; color: var(--tenue) } .opt.wait:last-child { border: 0 } .opt:disabled { opacity: .6 } .opt-n small { display: block } .hintline { margin-top: 14px; font-size: 14px; color: var(--tenue) } .mark { font-size: 20px; width: 26px }
+.opt.wait { gap: 12px; color: var(--tenue) } .opt.wait:last-child { border: 0 } .opt:disabled { opacity: .6 } .opt-n small { display: block; font-weight: 400 } .hintline { margin-top: 14px; font-size: 14px; color: var(--tenue) } .mark { font-size: 20px; width: 26px }
 
 /* Ficha */
 .detail { max-width: 860px; margin: auto; display: grid; grid-template-columns: minmax(0, 1fr); gap: 18px; padding: 0 var(--lado) }
@@ -163,11 +164,10 @@ dl { display: grid; gap: 2px; font-size: 15px } dt { color: var(--tenue); font-s
 .live-dot { font-size: 14px; color: #7fdc9a; font-weight: 600 } .fact { display: flex; justify-content: space-between; gap: 14px; padding: 10px 0; border-top: 1px solid var(--linea) } .fact b { text-align: right }
 .items { padding: 0 var(--lado) } .item { display: flex; align-items: center; gap: 14px; width: 100%; min-height: 58px; border-bottom: 1px solid var(--linea); color: var(--blanco) } .item > span { flex: 1; font-weight: 550 } .item small { white-space: nowrap } .item .dimmed { width: 18px; height: 18px; color: #7d6a6a } .ver { padding: 22px; text-align: center; font-size: 13px; color: var(--tenue) }
 
-/* Reproductor */
-.player { position: relative; background: #000; overflow: hidden; color: #fff; user-select: none; -webkit-user-select: none }
-.player.is-live { aspect-ratio: 16/9; width: 100% } .player.is-vod { position: fixed; inset: 0; z-index: 8 }
-.player:fullscreen { width: 100%; height: 100%; aspect-ratio: auto }
-.player video { width: 100%; height: 100%; object-fit: contain } .player .tap { position: absolute; inset: 0 }
+/* Reproductor. Vive fuera de las pantallas, en #stage */
+.player { position: fixed; background: #000; overflow: hidden; color: #fff; user-select: none; -webkit-user-select: none }
+.player.is-live { inset: var(--arriba) 0 auto; z-index: 4; width: 100%; max-width: 1180px; margin: auto; aspect-ratio: 16/9 } .player.is-vod { inset: 0; z-index: 8 }
+.player video { width: 100%; height: 100%; object-fit: contain } .player:not(.mini) video.fill { object-fit: cover } .player .tap { position: absolute; inset: 0; touch-action: pan-x }
 .player > .ring { position: absolute; inset: 0; margin: auto } .note { position: absolute; inset: auto 0 calc(50% - 62px); text-align: center; font-weight: 600; text-shadow: 0 1px 4px #000 } .note:empty { display: none }
 .ptop, .pmid, .pbot { position: absolute; left: 0; right: 0; display: flex; align-items: center; opacity: 0; visibility: hidden; transition: opacity .2s, visibility .2s }
 .player.on .ptop, .player.on .pmid, .player.on .pbot { opacity: 1; visibility: visible } .player.bad .pmid, .player.bad .pbot { display: none }
@@ -175,21 +175,46 @@ dl { display: grid; gap: 2px; font-size: 15px } dt { color: var(--tenue); font-s
 .pname { flex: 1; min-width: 0; display: grid; line-height: 1.25 } .pname > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap } .pname span { font-size: 13px; color: #ddd } .pname span:empty { display: none }
 .pmid { top: 50%; translate: 0 -50%; justify-content: center; gap: 26px; pointer-events: none } .pmid button { pointer-events: auto; background: #0000007a } .busy .pmid .main { visibility: hidden }
 .pbot { bottom: 0; gap: 6px; padding: 26px 8px 4px 14px; background: linear-gradient(transparent, #000000c7) } .gap { flex: 1 }
-.pb { display: grid; place-items: center; min-width: 46px; height: 46px; flex: none; color: #fff; border-radius: 50% } .pb.wide { display: flex; gap: 6px; padding: 0 12px; font-weight: 650; font-size: 15px } .pb.main { width: 64px; height: 64px } .pb.main .i { width: 36px; height: 36px } .pmid .pb:not(.main) .i { width: 28px; height: 28px } .pb:active { background: #ffffff3d }
+.pb { display: grid; place-items: center; min-width: 46px; height: 46px; flex: none; color: #fff; border-radius: 50% } .pb.wide { display: flex; width: auto; aspect-ratio: auto; gap: 7px; padding: 0 12px; font-weight: 650; font-size: 14px; border-radius: 12px } .pb.main { width: 64px; height: 64px } .pb.main .i { width: 36px; height: 36px } .pmid .pb:not(.main) .i { width: 28px; height: 28px } .pb:active { background: #ffffff3d }
 .pb.float { position: fixed; top: calc(var(--arriba) + 8px); left: 8px; z-index: 5; background: #000000a3 }
 .pmid .pb { position: relative } .pmid .pb > i { position: absolute; inset: 0; display: grid; place-items: center; padding-top: 2px; font-size: 10px; font-weight: 800; font-style: normal } .is-vod .pmid .pb:not(.main) { width: 54px; height: 54px } .is-vod .pmid .pb:not(.main) .i { width: 38px; height: 38px }
 .onair { display: flex; align-items: center; gap: 7px; font-size: 13px; font-weight: 700 } .onair::before { content: ""; width: 8px; height: 8px; background: var(--vivo); border-radius: 50% }
-.time { font-size: 13px; font-variant-numeric: tabular-nums; white-space: nowrap }
-.is-vod .ptop { padding: calc(var(--arriba) + 6px) calc(env(safe-area-inset-right) + 8px) 30px calc(env(safe-area-inset-left) + 6px) } .is-vod .pbot { flex-wrap: wrap; padding: 30px calc(env(safe-area-inset-right) + 10px) calc(var(--abajo) + 10px) calc(env(safe-area-inset-left) + 16px) } .is-vod .time { order: 1 } .is-vod .gap { order: 2 } .is-vod .pbot button { order: 3 }
-.pbot input { flex: 1 0 100%; height: 34px; appearance: none; -webkit-appearance: none; cursor: pointer; touch-action: none; background: linear-gradient(90deg, var(--vivo) var(--k, 0%), #ffffff57 var(--k, 0%)) center / 100% 5px no-repeat }
-.pbot input::-webkit-slider-thumb { -webkit-appearance: none; width: 18px; height: 18px; background: #fff; border-radius: 50% } .pbot input::-moz-range-thumb { width: 18px; height: 18px; background: #fff; border: 0; border-radius: 50% }
+.time { min-width: 2.9em; font-size: 13px; font-variant-numeric: tabular-nums; white-space: nowrap } .long .time { min-width: 4em } .time ~ .time { text-align: right } /* con ancho fijo, la barra no se mueve mientras se arrastra */
+.is-vod .ptop { padding: calc(var(--arriba) + 6px) calc(env(safe-area-inset-right) + 8px) 30px calc(env(safe-area-inset-left) + 6px) }
+/* Barra, tiempos y botones. Celular parado: los tiempos arriba de la barra. Acostado: todo en un renglón, y abajo los botones */
+.is-vod .pbot { flex-wrap: wrap; justify-content: space-between; gap: 0 14px; padding: 40px calc(env(safe-area-inset-right) + 20px) calc(var(--abajo) + 8px) calc(env(safe-area-inset-left) + 20px); background: linear-gradient(transparent, #000000d9 60%) }
+.pbar { order: 1; position: relative; flex: 1 0 100%; height: 42px; touch-action: none; cursor: pointer }
+.pbar::before { content: ""; position: absolute; inset: 0; margin: auto; height: 5px; border-radius: 3px; background: linear-gradient(90deg, var(--vivo) var(--k, 0%), #ffffff57 var(--k, 0%)); transition: height .15s } .scrub .pbar::before { height: 8px; border-radius: 4px }
+.pbar > i { position: absolute; left: var(--k, 0%); top: 50%; width: 18px; height: 18px; translate: -50% -50%; background: #fff; border-radius: 50%; box-shadow: 0 1px 5px #0009; transition: scale .15s } .scrub .pbar > i { scale: 1.45 }
+.tools { order: 2; flex: 1 0 100%; display: flex; justify-content: space-evenly; gap: 4px }
+.tools .pb.wide { flex: 0 1 auto; flex-direction: column; justify-content: center; gap: 4px; min-width: 62px; height: 58px; padding: 0 6px; font-size: 12.5px; line-height: 1.15; text-align: center; text-wrap: balance }
+.scrub :is(.ptop, .pmid, .tools) { opacity: 0 !important; visibility: hidden !important } .scrub .tap { background: #0000008c }
+.scene { --s: 184px; position: absolute; bottom: calc(100% + 2px); left: clamp(var(--s) / 2, var(--k, 0%), 100% - var(--s) / 2); translate: -50%; display: none; justify-items: center; gap: 7px; width: var(--s); pointer-events: none } .scrub .scene { display: grid }
+.shot { position: relative; display: block; width: 100%; aspect-ratio: var(--ar, 16/9); max-height: 46dvh; overflow: hidden; background: #1c1414; border: 2px solid #fff; border-radius: 10px; box-shadow: 0 6px 24px #000000b3 } .shot canvas { display: block; width: 100%; height: 100%; object-fit: cover; transition: opacity .12s } .shot.far canvas { opacity: .35 }
+.shot.far::after { content: ""; position: absolute; inset: 0; margin: auto; width: 22px; height: 22px; border: 3px solid #ffffff40; border-top-color: #fff; border-radius: 50%; animation: gira .8s linear infinite }
+.scene b { padding: 3px 11px; font-size: 16px; font-variant-numeric: tabular-nums; background: #000000b8; border-radius: 9px }
+@media (orientation: landscape), (min-width: 700px) {
+  .is-vod .pbot { padding-bottom: calc(var(--abajo) + 4px) } .time { text-align: right } .time ~ .time { text-align: left } .is-vod .pbar { order: 0; flex: 1 0 0 } .scene { --s: 216px }
+  .tools { justify-content: center; gap: 10px } .tools .pb.wide { flex-direction: row; gap: 8px; height: 46px; padding: 0 14px; font-size: 14px }
+}
 .pmsg { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 14px; padding: 44px 20px 14px; text-align: center; pointer-events: none; background: #0a0707 } .pmsg:empty { display: none } .player.bad .ptop { z-index: 1; background: none } .pmsg p { max-width: 30em; text-wrap: balance } .pmsg .acts { justify-content: center; pointer-events: auto } .is-live .pmsg { font-size: 15px } .is-live .pmsg .btn { min-height: 44px }
 .trace { max-width: 60ch; margin-top: 4px; font-size: 11px; line-height: 1.4; color: #ffffff66; overflow-wrap: anywhere }
 .nosound { position: absolute; left: 50%; translate: -50%; bottom: 26%; white-space: nowrap }
 body.dark { background: #000 }
 
+/* El cuadrito: el mismo video, a un lado mientras se ve otra pantalla. --x: 0 izquierda, 1 derecha. --y: 0 abajo, 1 arriba */
+.pmini { display: none }
+.player.mini { inset: auto; left: calc(12px + var(--x, 1) * (100% - var(--mini) - 24px)); bottom: calc(var(--piso) + var(--y, 0) * (100% - var(--piso) - var(--mini-h) - var(--arriba) - 12px)); z-index: 7; width: var(--mini); height: var(--mini-h); max-width: none; max-height: none; margin: 0; aspect-ratio: auto; border-radius: 14px; box-shadow: 0 0 0 1px #ffffff2b, 0 10px 30px #000000d9 }
+.mini > :is(.tap, .note, .ptop, .pmid, .pbot, .nosound) { display: none } .mini > .pmini { display: block; position: absolute; inset: 0 } .mini > .ring { width: 30px; height: 30px }
+.grow { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; border-radius: 14px } .grow:focus-visible { outline-offset: -3px }
+.pmini .pb { position: absolute; min-width: 44px; height: 44px; background: radial-gradient(circle, #000000b8 15.5px, transparent 16.5px) } .pmini .pb .i { width: 19px; height: 19px } .px { top: 0; right: 0 } .pp { bottom: 0; left: 0 }
+.mini.is-vod::after { content: ""; position: absolute; left: 0; bottom: 0; width: var(--k, 0%); height: 3px; background: var(--vivo); pointer-events: none }
+.mini .pmsg { padding: 10px 36px 10px 14px; font-size: 12px; line-height: 1.3 } .mini .pmsg > :not(p), .mini .pmsg span { display: none } .mini.bad .pp { display: none }
+.mini.floating { opacity: 0; pointer-events: none } /* ya se ve en la ventana flotante del celular */
+.con-mini body { padding-bottom: calc(var(--piso) + var(--mini-h) + 24px) } .con-mini #toast { bottom: calc(var(--piso) + var(--mini-h) + 14px) }
+
 /* Canal: el video se queda arriba y la lista corre debajo */
-.watch .player { position: sticky; top: 0; z-index: 4; margin-top: var(--arriba) } .watch::before { content: ""; position: fixed; inset: 0 0 auto; height: var(--arriba); background: #000; z-index: 5 }
+.hole { width: 100%; aspect-ratio: 16/9; margin-top: var(--arriba) } .watch::before { content: ""; position: fixed; inset: 0 0 auto; height: var(--arriba); background: #000; z-index: 5 }
 .below { padding-bottom: calc(var(--abajo) + 20px) } .chan-info { padding: 14px var(--lado) 16px; border-bottom: 1px solid var(--linea) } .chan-top { display: flex; align-items: center; gap: 13px; margin-right: -10px } .chan-top > div { flex: 1; min-width: 0 } .chan-top h1 { font-size: 20px; overflow-wrap: anywhere } .chan-top p { font-size: 14px; color: var(--tenue) }
 .epg { display: grid; gap: 8px; margin-top: 12px; font-size: 15px } .epg:empty { display: none } .now-on { display: grid; gap: 4px } .now-on .prog { margin-top: 3px } .next-on { display: flex; gap: 12px; align-items: baseline } .next-on small { flex: none } .more-in { padding: 18px var(--lado) 8px }
 
@@ -200,12 +225,12 @@ body.dark { background: #000 }
   .tiles { grid-template-columns: repeat(12, 1fr) } .tile { min-height: 150px } .tile.w2 { grid-column: span 6 } .tile.w1 { grid-column: span 2; min-height: 120px }
   .rail .poster, .rail .cover { width: 146px } .grid { grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 22px 16px } .hero { height: 250px } .hero .logo { width: 250px }
   .detail .art { height: 340px } .detail-top { grid-template-columns: 170px 1fr } .detail-top h1 { font-size: 34px } .detail .acts .btn { flex: 0 1 auto } .ep { grid-template-columns: 200px 1fr } .sheet-in { border-radius: 20px } .sheet { margin: auto }
-  .watch .player.is-live { max-height: 62dvh }
+  .hole, .player.is-live:not(.mini) { max-height: 62dvh }
 }
 /* Celular acostado: el canal llena la pantalla */
 @media (orientation: landscape) and (max-height: 540px) {
-  .watch .player.is-live { position: fixed; inset: 0; aspect-ratio: auto; height: 100dvh; max-height: none; margin: 0; z-index: 8 } .watch .below { display: none }
-  .is-live .ptop { padding-inline: calc(env(safe-area-inset-left) + 8px) } .is-live .pbot { padding: 26px calc(env(safe-area-inset-right) + 10px) calc(var(--abajo) + 6px) calc(env(safe-area-inset-left) + 18px) }
+  .player.is-live:not(.mini) { inset: 0; aspect-ratio: auto; height: 100dvh; max-width: none; max-height: none; margin: 0; z-index: 8 } .watch .below { display: none }
+  .upright { display: none } .is-live .ptop { padding-inline: calc(env(safe-area-inset-left) + 8px) } .is-live .pbot { padding: 26px calc(env(safe-area-inset-right) + 10px) calc(var(--abajo) + 6px) calc(env(safe-area-inset-left) + 18px) }
   .login { padding-block: 60px 24px } .hero { height: 150px }
 }
 @media (hover: hover) { .btn:hover { background: #ee1111 } .btn.ghost:hover, .pb:hover { background: #ffffff33 } .row:hover { background: var(--panel) } .row.now:hover { background: #3a0c0c } .ib:hover { background: #ffffff14 } .tile:hover { filter: brightness(1.18) } .ask a:hover { color: #ff9c9c } }

@@ -7,7 +7,7 @@ import * as store from './store.js';
 import * as english from './english.js';
 import { h, button, rich, picture, lazy, toast, sheet, picker, loading, empty, problem, bones, clock } from './ui.js';
 import { createPlayer, voiceSheet, IOS, ANDROID } from './player.js';
-import { voices, forget } from './voices.js';
+import { voices, forget, reading, QUALITIES } from './voices.js';
 
 const root = document.getElementById('app');
 const whatsapp = (text) => `https://wa.me/${WHATSAPP}?text=${encodeURIComponent(text)}`;
@@ -151,6 +151,27 @@ function home() {
     installBanner(), going, h('section', { class: 'tiles' }, tile('live_tv', '#/live', 'w2'), tile('movies', '#/movies'), tile('series', '#/series'), TILES.map((k) => tile(k, `#/live/${k}`, 'w1'))), chans) };
 }
 
+// ---------- El cuadrito: el video sigue a un lado mientras se busca otra cosa ----------
+let aside = null; // la pantalla de ese video: sigue viva, para volver a ella tal como estaba
+let calm = false; // leer idiomas cortó lo que se veía en el cuadrito: no se leen más mientras siga ahí
+const shut = () => { const a = aside; aside = null; calm = false; a?.close(); };
+/** Botones que comparten los canales, las películas y los episodios. [me]: su pantalla. */
+const common = (me) => ({
+  onback: back,
+  onsmall: () => { me.shrink = true; back(); },
+  onbig: () => go(me.hash),
+  onclose: () => { shut(); page.redo?.(); },
+  oncut: () => { if (aside === me && reading()) { calm = true; page.quiet?.(); } },
+});
+/** Al salir de un video se cierra, menos si se hizo chiquito o si se está viendo en otra ventana. */
+function leave(me) {
+  const stay = me.shrink || me.player?.away;
+  me.shrink = false;
+  if (!stay) return me.close();
+  aside = me;
+  me.player.small(true);
+}
+
 // ---------- TV en vivo ----------
 let queue = { title: '', items: [] }; // la lista de la que se viene, para cambiar de canal
 const setQueue = (title, items) => { queue = { title, items }; };
@@ -184,14 +205,18 @@ function live(theme = '') {
 }
 
 function channel(id) {
-  let now = null, items = [], timer = 0;
+  shut();
+  let now = null, items = [], timer = 0, gone = false;
   const pane = h('div', { class: 'chan-info' }), more = h('div');
   const move = (d) => { const i = items.findIndex((c) => c.id === now?.id); if (items.length > 1) select(items[(i + d + items.length) % items.length]); };
-  const player = createPlayer({ live: true, onback: back, onnext: () => move(1), onprev: () => move(-1) });
+  const me = { full: true, tab: 'live', title: t('live_tv'), hash: `#/channel/${id}`, show: () => now && guide(now, pane.querySelector('.epg')), hide: () => leave(me), close: () => { gone = true; clearTimeout(timer); player.destroy(); },
+    el: h('div', { class: 'watch' }, h('div', { class: 'hole' }), h('div', { class: 'below' }, pane, more)) };
+  const player = me.player = createPlayer({ live: true, onnext: () => move(1), onprev: () => move(-1), ...common(me) });
 
   function select(c) {
     now = c;
-    history.replaceState(history.state, '', `#/channel/${c.id}`);
+    me.hash = `#/channel/${c.id}`;
+    if (page === me) history.replaceState(history.state, '', me.hash);
     store.addRecent(c.id);
     player.open({ url: api.liveUrl(c.id), title: c.n, sub: '', art: c.l });
     const epg = h('div', { class: 'epg' });
@@ -213,6 +238,7 @@ function channel(id) {
   }
   fill(more, async () => {
     const all = await api.channels(), c = all.find((x) => x.id === id);
+    if (gone) return null;
     if (!c) return empty(t('no_channels'), h('a', { class: 'btn', href: '#/live' }, t('live_tv')));
     if (!queue.items.some((x) => x.id === id)) setQueue(cat(c.c), all.filter((x) => x.c === c.c));
     items = queue.items;
@@ -223,7 +249,7 @@ function channel(id) {
     select(c);
     return [h('h2', { class: 'more-in' }, t('more_in', queue.title)), list];
   });
-  return { full: true, tab: 'live', title: t('live_tv'), hide: () => { clearTimeout(timer); player.destroy(); }, el: h('div', { class: 'watch' }, player.el, h('div', { class: 'below' }, pane, more)) };
+  return me;
 }
 
 // ---------- Películas y series ----------
@@ -261,7 +287,8 @@ async function gather(x) {
   } catch { /* con las que ya se conocen basta */ }
 }
 function voiceButton(v) {
-  const name = h('b'), b = h('button', { type: 'button', class: 'voice', onclick: () => voiceSheet(v) }, icon('language'), h('span', null, t('language')), name, icon('down'));
+  // Si es la que va en el cuadrito, ahí mismo cambia de idioma
+  const name = h('b'), b = h('button', { type: 'button', class: 'voice', onclick: () => voiceSheet(v, () => aside?.speech?.id === v.id && aside.player.change()) }, icon('language'), h('span', null, t('language')), name, icon('down'));
   const old = h('p', { class: 'lead hintline', hidden: true }, t('old_file'));
   const paint = () => {
     if (name.textContent && !b.isConnected) return off();
@@ -317,11 +344,11 @@ function category(section, id) {
 
 function detail(kind, id) {
   const box = h('div', { class: 'detail' });
-  let speech = null, here = true;
+  let speech = null, here = true, redo = null;
   /** Los idiomas se buscan con la ficha ya abierta, y no se sigue si la persona ya se fue. */
   const listen = async (v, x, home) => {
     speech = v;
-    const more = kind === 'movie' ? gather(x) : null, go = () => here && speech === v && v.scan();
+    const more = kind === 'movie' ? gather(x) : null, go = () => here && speech === v && !calm && v.scan();
     await within(more, 700);
     go();
     await more;
@@ -334,30 +361,46 @@ function detail(kind, id) {
     const play = (hash, over) => { startOver = !!over; go(hash); };
     const acts = h('div', { class: 'acts' });
     let v = null, home = '';
-    if (kind === 'movie') {
-      v = talk('movie', x);
-      home = homeOf(api.familyNow('movie', id) || x);
-      const p = store.progress(`m:${home}`), hash = `#/play/movie/${enc(id)}`;
-      acts.append(h('button', { type: 'button', class: 'btn', onclick: () => play(hash) }, icon('play_arrow'), p.s ? t('resume', clock(p.s)) : t('play')));
-      if (p.s) acts.append(h('button', { type: 'button', class: 'btn ghost', onclick: () => play(hash, true) }, t('from_start')));
-    } else if (d.episodes.length) {
-      // Sigue en el último que vio; si ya lo terminó, en el siguiente
-      let ep = last || d.episodes[0];
-      if (last && store.progress(`e:${epOf(last)}`).done) ep = d.episodes[d.episodes.indexOf(last) + 1] || last;
-      v = talk('series', x, ep);
-      acts.append(h('button', { type: 'button', class: 'btn', onclick: () => play(`#/play/series/${enc(id)}/${enc(ep.id)}`) }, icon('play_arrow'), `${t(last ? 'watching' : 'play')} · T${ep.season} E${ep.number}`));
+    redo = () => {
+      if (kind === 'movie') {
+        v ||= talk('movie', x);
+        home = homeOf(api.familyNow('movie', id) || x);
+        const p = store.progress(`m:${home}`), hash = `#/play/movie/${enc(id)}`;
+        acts.replaceChildren(h('button', { type: 'button', class: 'btn', onclick: () => play(hash) }, icon('play_arrow'), p.s ? t('resume', clock(p.s)) : t('play')));
+        if (p.s) acts.append(h('button', { type: 'button', class: 'btn ghost', onclick: () => play(hash, true) }, t('from_start')));
+      } else if (d.episodes.length) {
+        // Sigue en el último que vio; si ya lo terminó, en el siguiente
+        const last = lastEp(d);
+        let ep = last || d.episodes[0];
+        if (last && store.progress(`e:${epOf(last)}`).done) ep = d.episodes[d.episodes.indexOf(last) + 1] || last;
+        v ||= talk('series', x, ep);
+        acts.replaceChildren(h('button', { type: 'button', class: 'btn', onclick: () => play(`#/play/series/${enc(id)}/${enc(ep.id)}`) }, icon('play_arrow'), `${t(last ? 'watching' : 'play')} · T${ep.season} E${ep.number}`));
+      }
+    };
+    redo();
+    const mark = h('span', { hidden: true }, h('span', { class: 'age' }));
+    if (v) {
+      let off = null;
+      const paint = () => {
+        if (off && !mark.isConnected) return off();
+        const q = v.current?.sources[0].q;
+        mark.hidden = !q;
+        mark.firstChild.textContent = q || '';
+      };
+      paint();
+      off = v.watch(paint);
     }
     const plot = h('p', { class: 'plot' }, d.plot || t('no_plot')), facts = [[t('cast'), d.cast], [t('director'), d.director]].filter((f) => f[1]);
     if (d.plot.length > 220) { plot.classList.add('cut'); plot.addEventListener('click', () => plot.classList.toggle('cut')); }
     const out = [h('div', { class: 'art' }, d.backdrop && h('img', { src: d.backdrop, alt: '', referrerpolicy: 'no-referrer', onerror: (e) => e.target.remove() })), h('div', { class: 'detail-top' }, picture(x.poster, x.name, 'cover'), h('div', null, h('h1', null, plain(x.name)),
-      h('p', { class: 'meta' }, [x.year, d.duration, x.score > 0 && h('span', { class: 'score' }, icon('star'), x.score.toFixed(1)), d.age && h('span', { class: 'age' }, d.age)].filter(Boolean).map((m) => h('span', null, m))), x.genre && h('p', { class: 'dim' }, x.genre.split(/\s*[,/|]\s*/).filter(Boolean).map(cat).join(', ')))),
+      h('p', { class: 'meta' }, [x.year, d.duration, x.score > 0 && h('span', { class: 'score' }, icon('star'), x.score.toFixed(1)), d.age && h('span', { class: 'age' }, d.age)].filter(Boolean).map((m) => h('span', null, m)), mark), x.genre && h('p', { class: 'dim' }, x.genre.split(/\s*[,/|]\s*/).filter(Boolean).map(cat).join(', ')))),
     acts, v && voiceButton(v), plot, kind === 'series' && (d.episodes.length ? episodes(d, last, play) : empty(t('no_eps'))), facts.length && h('dl', null, facts.map(([k, v]) => [h('dt', null, k), h('dd', null, v)]))];
     if (v) listen(v, x, home);
     return out;
   };
   const show = () => { here = true; return fill(box, async () => draw(await info(kind, id)), box.childElementCount ? [...box.children] : [loading()]); };
   show();
-  return { keep: true, show, hide: () => { here = false; speech?.pause(); }, tab: kind === 'movie' ? 'movies' : 'series', over: true, title: (known.has(`${kind}:${id}`) && english.view(known.get(`${kind}:${id}`))?.name) || t(kind === 'movie' ? 'movies' : 'series'), el: h('div', null, button('pb float', 'arrow_back', t('back'), back), box) };
+  return { keep: true, show, redo: () => redo?.(), quiet: () => speech?.pause(), hide: () => { here = false; speech?.pause(); }, tab: kind === 'movie' ? 'movies' : 'series', over: true, title: (known.has(`${kind}:${id}`) && english.view(known.get(`${kind}:${id}`))?.name) || t(kind === 'movie' ? 'movies' : 'series'), el: h('div', null, button('pb float', 'arrow_back', t('back'), back), box) };
 }
 
 function episodes(d, last, play) {
@@ -389,8 +432,11 @@ function episodes(d, last, play) {
 // ---------- Ver una película o un episodio ----------
 let startOver = false;
 function watch(kind, id, epId) {
-  let player = null, gone = false;
-  const box = h('div', { class: 'cinema' });
+  shut();
+  let gone = false;
+  const over = startOver, box = h('div', { class: 'cinema' }), hash = (ep) => `#/play/${kind}/${enc(id)}${ep ? `/${enc(ep)}` : ''}`;
+  startOver = false;
+  const me = { full: true, dark: true, title: t(kind === 'movie' ? 'movies' : 'series'), hash: hash(epId), hide: () => leave(me), close: () => { gone = true; me.player?.destroy(); }, el: h('div', null, button('pb float', 'arrow_back', t('back'), back), box) };
   fill(box, async () => {
     const d = await info(kind, id);
     if (gone) return null;
@@ -401,15 +447,18 @@ function watch(kind, id, epId) {
     const own = x.src || x, base = homeOf(api.familyNow(kind, id) || x), speech = talk(kind, x, ep);
     const next = ep && d.episodes[d.episodes.indexOf(ep) + 1], key = ep ? `e:${epOf(ep)}` : `m:${base}`, mark = ep && { id: epOf(ep), season: ep.season, number: ep.number };
     const slim = { kind, id: base, name: own.name, poster: own.poster, year: x.year, score: x.score, ext: x.ext, genre: x.genre };
-    const forward = () => swap(`#/play/series/${enc(id)}/${enc(next.id)}`);
-    player = createPlayer({ live: false, onback: back, onnext: next && forward,
+    // En el cuadrito, el episodio que sigue empieza ahí mismo
+    const forward = () => { if (page === me) swap(hash(next.id)); else { aside = watch(kind, id, next.id); page.redo?.(); } };
+    const player = me.player = createPlayer({ live: false, onnext: next && forward, ...common(me),
       ontime: (s, total) => store.saveProgress(slim, key, mark, s, total),
-      onended: () => { store.finish(slim, key, mark, !next); next ? forward() : back(); } });
+      onended: () => { store.finish(slim, key, mark, !next); if (next) forward(); else if (page === me) back(); else { shut(); page.redo?.(); } } });
+    if (aside === me) player.small(true);
+    me.speech = speech;
     const p = store.progress(key);
-    setTimeout(() => !gone && player.open({ voices: speech, title: plain(x.name), sub: ep ? `T${ep.season} · E${ep.number} · ${ep.name}` : x.year, art: x.poster, start: startOver ? 0 : p.s }));
-    return player.el;
+    setTimeout(() => !gone && player.open({ voices: speech, title: plain(x.name), sub: ep ? `T${ep.season} · E${ep.number} · ${ep.name}` : x.year, art: x.poster, start: over ? 0 : p.s }));
+    return [];
   });
-  return { full: true, dark: true, title: t(kind === 'movie' ? 'movies' : 'series'), hide: () => { gone = true; startOver = false; player?.destroy(); }, el: h('div', null, button('pb float', 'arrow_back', t('back'), back), box) };
+  return me;
 }
 
 // ---------- Buscar ----------
@@ -451,13 +500,18 @@ function profile() {
   const s = api.current(), a = s.account || {};
   const line = (k, v) => h('div', { class: 'fact' }, h('span', null, k), h('b', null, v));
   const item = (name, text, act, value) => h(typeof act === 'string' ? 'a' : 'button', { class: 'item', ...(typeof act === 'string' ? { href: act, target: '_blank', rel: 'noopener' } : { type: 'button', onclick: act }) }, icon(name), h('span', null, text), value && h('small', null, value), icon('right', 'dimmed'));
-  const language = () => picker(t('language'), [{ value: '', label: t('automatic') }, { value: 'es', label: 'Español' }, { value: 'en', label: 'English' }], langChoice(), (v) => { setLang(v); kept.clear(); sheets.clear(); talks.clear(); render(); });
+  const language = () => picker(t('language'), [{ value: '', label: t('automatic') }, { value: 'es', label: 'Español' }, { value: 'en', label: 'English' }], langChoice(), (v) => { setLang(v); kept.clear(); sheets.clear(); talks.clear(); if (aside) aside.stale = true; render(); });
+  const quality = () => picker(t('quality_of'), [{ value: '', label: t('q_auto') }, ...QUALITIES.filter((q) => !/^(1440|360)/.test(q)).map((q) => ({ value: q, label: q }))], store.quality(), (v) => {
+    store.setQuality(v);
+    if (aside?.speech) aside.player.regrade(); // la del cuadrito cambia ahí mismo
+    render();
+  });
   const out = () => {
-    const d = sheet(t('sign_out_q'), h('p', { class: 'lead' }, t('sign_out_text')), h('div', { class: 'acts' }, h('button', { type: 'button', class: 'btn', onclick: async () => { d.close(); await api.signOut(); kept.clear(); sheets.clear(); known.clear(); talks.clear(); forget(); setQueue('', []); typed.text = ''; history.replaceState({ i: at }, '', '#/'); render(); } }, t('sign_out')), h('button', { type: 'button', class: 'btn ghost', onclick: () => d.close() }, t('cancel'))));
+    const d = sheet(t('sign_out_q'), h('p', { class: 'lead' }, t('sign_out_text')), h('div', { class: 'acts' }, h('button', { type: 'button', class: 'btn', onclick: async () => { d.close(); shut(); await api.signOut(); kept.clear(); sheets.clear(); known.clear(); talks.clear(); forget(); setQueue('', []); typed.text = ''; history.replaceState({ i: at }, '', '#/'); render(); } }, t('sign_out')), h('button', { type: 'button', class: 'btn ghost', onclick: () => d.close() }, t('cancel'))));
   };
   return { tab: 'profile', title: t('profile'), el: h('div', null, h('div', { class: 'stick' }, topbar(t('profile'))),
     h('section', { class: 'card' }, h('div', { class: 'who' }, h('span', { class: 'face' }, icon('person')), h('div', null, h('strong', null, s.user), h('span', { class: 'live-dot' }, t('active')))), line(t('expires'), a.exp ? api.date(a.exp) : t('never')), a.max && a.max !== '0' && line(t('devices'), a.max)),
-    h('section', { class: 'items' }, item('language', t('language'), language, lang === 'es' ? 'Español' : 'English'),
+    h('section', { class: 'items' }, item('language', t('language'), language, lang === 'es' ? 'Español' : 'English'), item('hd', t('quality_of'), quality, store.quality() || t('q_auto')),
       item('refresh', t('refresh'), async () => { await api.refreshAll(); kept.clear(); sheets.clear(); talks.clear(); forget(); toast(t('refreshed')); }),
       !standalone() && item('phone', t('install'), install), item('chat', t('help'), whatsapp(t('wa_help')), PHONE), item('logout', t('sign_out'), out)),
     h('p', { class: 'ver' }, `Husky TV · ${t('version', VERSION)}`), english.credited() && h('p', { class: 'ver' }, 'English titles and posters from TMDB. This product uses the TMDB API but is not endorsed or certified by TMDB.')) };
@@ -491,11 +545,16 @@ function render(fresh = true) {
   const signed = api.current() && !api.current().locked, old = page;
   if (old) { old.y = scrollY; old.hide?.(); old.el.remove(); }
   if (fresh) kept.delete(at);
-  page = (signed && kept.get(at)) || (signed ? build() : login());
-  const again = kept.has(at) && kept.get(at) === page;
+  if (!signed) shut();
+  // De vuelta al video del cuadrito: es la misma pantalla, y el video ni se entera
+  const big = aside && !aside.stale && !startOver && aside.hash === location.hash ? aside : null;
+  if (big) aside = null;
+  page = big || (signed && kept.get(at)) || (signed ? build() : login());
+  const again = big || (kept.has(at) && kept.get(at) === page);
   if (page.keep) kept.set(at, page);
   document.getElementById('boot')?.remove();
   root.append(page.el);
+  big?.player.small(false);
   if (again) page.show?.();
   document.title = `${page.title} · Husky TV`;
   document.body.className = page.bare ? 'bare' : page.full ? `full ${page.dark ? 'dark' : ''}` : page.over ? 'over' : '';

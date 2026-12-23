@@ -1,6 +1,6 @@
 // Guarda la app para que abra al instante y sin internet. Nunca toca la cuenta, las listas ni los videos.
-const CACHE = 'husky-4';
-const SHELL = ['./', 'app.css', 'manifest.webmanifest', ...['main', 'config', 'i18n', 'icons', 'classify', 'api', 'store', 'ui', 'audios', 'player', 'english', 'names', 'group', 'peek', 'voices'].map((x) => `js/${x}.js`), 'img/logo_husky_tv.webp', 'img/husky.webp', 'img/icon-192.png'];
+const CACHE = 'husky-5';
+const SHELL = ['./', 'app.css', 'manifest.webmanifest', ...['main', 'config', 'i18n', 'icons', 'classify', 'api', 'store', 'ui', 'audios', 'player', 'english', 'names', 'group', 'peek', 'voices', 'scenes'].map((x) => `js/${x}.js`), 'img/logo_husky_tv.webp', 'img/husky.webp', 'img/icon-192.png'];
 const LIBS = ['https://cdn.jsdelivr.net', 'https://fonts.googleapis.com', 'https://fonts.gstatic.com'];
 
 self.addEventListener('install', (e) => e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL.map((u) => new Request(u, { cache: 'reload' })))).then(() => self.skipWaiting())));

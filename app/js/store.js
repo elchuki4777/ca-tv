@@ -59,6 +59,12 @@ export function finish(title, key, ep, last) {
 export const voice = (id) => read('voices', {})[id] || '';
 export const setVoice = (id, key) => { const { [id]: _, ...rest } = read('voices', {}); write('voices', Object.fromEntries([...Object.entries(rest).slice(-200), [id, key]])); };
 
+// Ajustes de este celular: la calidad que se prefiere (vacío: automática) y si la imagen llena la pantalla
+export const quality = () => read('quality', '');
+export const setQuality = (v) => write('quality', v);
+export const fit = () => read('fit', '');
+export const setFit = (v) => write('fit', v);
+
 export async function clearAll() {
   for (const k of ['session', 'favs', 'recents', 'watching', 'pos', 'voices']) localStorage.removeItem(k);
   await wipe();

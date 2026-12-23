@@ -1,5 +1,5 @@
 /**
- * Los idiomas de una película o episodio: junta los de todas sus copias y dice cuál copia tocar para cada uno.
+ * Los idiomas y las calidades de una película o episodio: junta los de todas sus copias y dice cuál copia tocar.
  * Para saberlos se leen solo las etiquetas de cada archivo (peek.js), uno a la vez y sin prisa: el servidor
  * deja de contestar un rato a quien pide mucho. Lo leído se guarda en el celular.
  */
@@ -66,16 +66,33 @@ export function describe(tracks, hint = '') {
   return list;
 }
 
+// ---------- Calidad de la imagen ----------
+// Nombre, desde qué tamaño (lado largo o lado corto) y qué tanto conviene en automático (0 es lo mejor). El 4K se queda
+// atrás a propósito: en un celular se ve igual que 1080p, pesa cuatro veces más y se traba con cualquier internet
+const SIZES = [['4K', 3000, 1600, 2.2], ['1440p', 2200, 1300, 0.4], ['1080p', 1700, 900, 0], ['720p', 1100, 620, 1.2], ['480p', 700, 400, 2.6], ['360p', 1, 1, 3.5]];
+export const QUALITIES = SIZES.map((x) => x[0]);
+/** Cómo se llama la calidad de una imagen de [w] por [h]; vacío si no se sabe. */
+export const sharp = ([w, h] = [0, 0]) => (SIZES.find((x) => Math.max(w, h) >= x[1] || Math.min(w, h) >= x[2]) || [''])[0];
+/** Qué tan lejos queda la calidad [q] de la que se quiere. Si no hay justo esa, gana la más parecida. */
+function gap(q, want) {
+  const i = QUALITIES.indexOf(q);
+  if (!want) return i < 0 ? 1 : SIZES[i][3];
+  const d = i - QUALITIES.indexOf(want);
+  return i < 0 ? 4 : Math.abs(d) * 3 + (d < 0 ? 0.5 : 0);
+}
+
 // ---------- Leer las copias ----------
-let read = null, timer = 0, free = 0; // free: desde cuándo se le puede volver a pedir algo al servidor
-const saved = () => (read ||= store.load('audios').then((s) => new Map(s?.data || [])));
+let read = null, timer = 0, free = 0, asked = 0; // free: desde cuándo se le puede volver a pedir algo al servidor; asked: cuándo se le pidió
+const saved = () => (read ||= store.load('labels').then((s) => new Map(s?.data || [])));
 const remember = async (key, info) => {
   const m = await saved();
   m.set(key, info);
   clearTimeout(timer);
-  timer = setTimeout(() => store.save('audios', [...m].slice(-5000)), 1500);
+  timer = setTimeout(() => store.save('labels', [...m].slice(-5000)), 1500);
 };
 export const forget = () => { read = null; };
+/** Se están leyendo idiomas ahora mismo, o se acaban de leer. */
+export const reading = () => Date.now() - asked < 6000;
 const COST = { direct: 0, parts: 1, recode: 1.6, tracks: 2, none: 100 };
 
 /**
@@ -85,12 +102,16 @@ const COST = { direct: 0, parts: 1, recode: 1.6, tracks: 2, none: 100 };
 export function voices(id, files) {
   const watchers = new Set(), all = [];
   let running = false, stop = null, options = null, refused = 0;
+  let cap = '', made = ''; // cap: el internet no alcanzó, así que esta se queda en esa calidad; made: con cuál se hizo la lista
   const chosen = () => store.voice(id); // se lee cada vez: en una serie pudo escogerse en otro episodio
+  const wanted = () => store.quality() || cap;
 
   const tell = () => { options = null; watchers.forEach((fn) => fn(self)); };
   /** El servidor no deja ver nada: la cuenta está abierta en otro equipo, o ya no sirve. Esperar no lo arregla. */
   const denied = () => refused > 1 || (refused > 0 && !all.some((f) => !f.info && !f.tries));
   const enough = () => { const o = self.current; return !!o && (chosen() ? o.key === chosen() : o.points > (lang === 'es' ? 23 : 19)) && o.sources[0].how !== 'none'; };
+  /** El idioma ya está, y con una imagen que no hace falta mejorar. */
+  const settled = () => enough() && gap(self.current.sources[0].q, wanted()) < 0.5;
 
   function build() {
     const by = new Map();
@@ -101,8 +122,9 @@ export function voices(id, files) {
         if (x.extra) continue;
         const o = by.get(x.key) || { key: x.key, name: x.name, points: -99, sources: [] };
         o.points = Math.max(o.points, x.points);
-        const how = ways(f.info, x.i);
-        for (const w of how.length ? how : ['none']) o.sources.push({ file: f, index: x.i, count: tracks.length, how: w, cost: COST[w] + f.low * 3 + (x.guess ? 0.5 : 0) });
+        const how = ways(f.info, x.i), q = sharp(f.info.size) || (f.low === 1 ? '4K' : '');
+        const worse = f.low > 1 ? f.low * 10 : f.low && q !== '4K' ? 0.4 : 0; // recortada o grabada en el cine: solo si no hay otra
+        for (const w of how.length ? how : ['none']) o.sources.push({ file: f, index: x.i, count: tracks.length, how: w, q, cost: COST[w] + gap(q, made) + worse + (x.guess ? 0.5 : 0) });
         by.set(x.key, o);
       }
     }
@@ -112,7 +134,7 @@ export function voices(id, files) {
     return [...by.values()].sort((a, b) => b.points - a.points);
   }
   // Primero las que más seguro traen el idioma de la app, y las que se leen con un solo pedido
-  const order = (f) => f.low * 10 + ({ es: { latin: 0, native: 0, '': 3, orig: 4, spain: 6, sub: 7, en: 8 }, en: { en: 0, sub: 1, '': 2, latin: 3, orig: 4, spain: 5, native: 6 } }[lang][f.hint] ?? 4) + (/mkv/i.test(f.ext) ? (lang === 'en' ? -2 : 1) : 0);
+  const order = (f) => (f.low === 1 && wanted() === '4K' ? 0 : f.low * 10) + ({ es: { latin: 0, native: 0, '': 3, orig: 4, spain: 6, sub: 7, en: 8 }, en: { en: 0, sub: 1, '': 2, latin: 3, orig: 4, spain: 5, native: 6 } }[lang][f.hint] ?? 4) + (/mkv/i.test(f.ext) ? (lang === 'en' ? -2 : 1) : 0);
 
   const next = (list) => list.sort((a, b) => (a.no || 0) - (b.no || 0) || order(a) - order(b))[0]; // las que ya negó, al final
 
@@ -130,9 +152,10 @@ export function voices(id, files) {
       if (!f || mine.signal.aborted) break;
       if (free > Date.now()) { await new Promise((ok) => setTimeout(ok, Math.min(500, free - Date.now()))); continue; }
       free = Date.now() + 60e3; // uno a la vez, aunque haya dos pantallas pidiendo
+      asked = Date.now();
       try {
-        const { box, video, tracks } = await peek(f.url, mine.signal);
-        f.info = { box, video, tracks };
+        const { box, video, size, tracks } = await peek(f.url, mine.signal);
+        f.info = { box, video, size, tracks };
         remember(f.key, f.info);
         free = Date.now() + 350;
         refused = 0;
@@ -152,28 +175,63 @@ export function voices(id, files) {
   }
 
   const self = {
-    get options() { return (options ||= build()); },
+    id,
+    get options() {
+      if (made !== wanted()) { made = wanted(); options = null; }
+      return (options ||= build());
+    },
     /** El que escogió la persona o, si no, el que más conviene. */
     get current() { const key = chosen(); return self.options.find((o) => o.key === key) || self.options[0] || null; },
     get busy() { return running; },
+    /** Las calidades en que se puede ver el idioma escogido, la mejor primero. */
+    get qualities() { const all = self.current?.sources.filter((s) => s.how !== 'none') || []; return QUALITIES.filter((q) => all.some((s) => s.q === q)); },
+    /** El internet no alcanza para [q]: se baja a la que sigue, solo en esta película. Devuelve cuál, o nada si no hay menos. */
+    ease(q) {
+      const less = QUALITIES.slice(QUALITIES.indexOf(q) + 1).find((x) => self.qualities.includes(x));
+      if (!q || !less || store.quality()) return '';
+      cap = less;
+      tell();
+      return less;
+    },
     /** Ninguna de sus copias se puede ver en este equipo: son archivos viejos, para VLC. */
     get outside() { return !running && self.options.length > 0 && self.options.every((o) => o.sources[0].how === 'none'); },
     get left() { return all.filter((f) => !f.info && !f.skip).length; },
     pick(key) { store.setVoice(id, key); tell(); },
-    add(list) { const old = all.length; for (const f of list) if (!all.some((x) => x.key === f.key)) all.push(f); if (all.length !== old) tell(); return all.length !== old; },
+    /** Con qué calidad se prefieren ver las películas; vacío, la automática. */
+    prefer(q) { cap = ''; store.setQuality(q); tell(); },
+    /** Suma copias. De una que ya estaba, toma lo que dice su categoría si no se sabía: se entró directo, sin la lista. */
+    add(list) {
+      let fresh = false;
+      for (const f of list) {
+        const old = all.find((x) => x.key === f.key);
+        if (old && (old.hint || !f.hint)) continue;
+        if (old) Object.assign(old, { hint: f.hint, low: f.low }); else all.push(f);
+        fresh = true;
+      }
+      if (fresh) tell();
+      return fresh;
+    },
     scan,
     changed: tell,
+    /** Le da otra oportunidad a las copias que no contestaron. */
+    again() { for (const f of all) if (!f.info) { f.skip = false; f.tries = f.no = 0; } },
     /** Deja de leer: mientras se ve una película, la conexión es para ella. */
     pause() { stop?.abort(); stop = null; if (running) { running = false; tell(); } },
     watch(fn) { watchers.add(fn); return () => watchers.delete(fn); },
     /** Espera a saber qué copia conviene; si tarda, con lo que se sepa. */
     async ready(ms = 9000) {
-      if (enough()) return;
+      if (settled()) return;
       refused = 0;
       scan();
       await new Promise((ok) => {
-        const done = () => { clearTimeout(limit); off(); ok(); }, limit = setTimeout(done, ms), off = self.watch(() => (enough() || !running || denied()) && done());
-        if (enough() || !running) done();
+        let soon = 0;
+        const done = () => { clearTimeout(limit); clearTimeout(soon); off(); ok(); }, limit = setTimeout(done, ms);
+        const look = () => {
+          if (settled() || !running || denied()) done();
+          else if (enough()) soon ||= setTimeout(done, 2500); // ya está el idioma: se busca un poco más una copia con mejor imagen
+        };
+        const off = self.watch(look);
+        look();
       });
     },
     /** La mejor forma de tocar el idioma escogido, sin las que ya fallaron. */
