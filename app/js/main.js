@@ -8,7 +8,6 @@ import * as english from './english.js';
 import { h, button, rich, picture, lazy, toast, sheet, picker, loading, empty, problem, bones, clock } from './ui.js';
 import { createPlayer, voiceSheet, IOS, ANDROID } from './player.js';
 import { voices, forget, reading, QUALITIES } from './voices.js';
-import * as multi from './multi.js';
 
 const root = document.getElementById('app');
 const whatsapp = (text) => `https://wa.me/${WHATSAPP}?text=${encodeURIComponent(text)}`;
@@ -72,12 +71,7 @@ function star(id, cls = 'ib') {
   b.dataset.id = id;
   return b;
 }
-function row(c, onpick) {
-  const press = (e) => { if (multi.picking()) { e.preventDefault(); multi.toggle(c); } else onpick?.(e, c); };
-  const r = h('div', { class: 'row', 'data-ch': c.id }, h('a', { href: `#/channel/${c.id}`, onclick: press }, picture(c.l, c.n, 'logo'), h('span', { class: 'row-n' }, h('strong', null, c.n), h('small', null, place(c))), h('span', { class: 'pick' })), star(c.id));
-  multi.tag(r);
-  return r;
-}
+const row = (c, onpick) => h('div', { class: 'row' }, h('a', { href: `#/channel/${c.id}`, onclick: onpick && ((e) => onpick(e, c)) }, picture(c.l, c.n, 'logo'), h('span', { class: 'row-n' }, h('strong', null, c.n), h('small', null, place(c)))), star(c.id));
 const chip = (c, onpick) => h('a', { class: 'chan', href: `#/channel/${c.id}`, onclick: onpick }, picture(c.l, c.n, 'logo'), h('span', null, c.n));
 const plain = (name) => name.replace(/\s*\((19|20)\d{2}\)\s*$/, '');
 function poster(x, w) {
@@ -137,7 +131,7 @@ function login() {
 // ---------- Inicio ----------
 const TILES = ['sports', 'nfl', 'college', 'f1', 'news', 'favorites'];
 const themeName = (k) => ({ nfl: 'NFL', f1: 'F1' })[k] || t(k);
-const tile = (k, href, cls = '', onclick) => h('a', { class: `tile ${cls}`, href, onclick, style: `background-image:url(img/cat_${k}.webp)` }, h('img', { src: `img/ico_${k}.webp`, alt: '', width: 192, height: 192 }), h('strong', null, themeName(k)));
+const tile = (k, href, cls = '') => h('a', { class: `tile ${cls}`, href, style: `background-image:url(img/cat_${k}.webp)` }, h('img', { src: `img/ico_${k}.webp`, alt: '', width: 192, height: 192 }), h('strong', null, themeName(k)));
 
 /** Lo empezado, sin repetir un título que se vio de dos copias distintas. */
 const started = (kind) => { const seen = new Set(); return store.watching(kind).filter((w) => { const k = api.familyNow(w.t.kind, w.t.id) || `${w.t.kind}:${w.t.id}`; return !seen.has(k) && seen.add(k); }); };
@@ -161,7 +155,7 @@ function home() {
   show();
   return { keep: true, show, title: t('home'), el: h('div', { class: 'home' },
     h('header', { class: 'hero' }, h('img', { class: 'logo', src: 'img/logo_husky_tv.webp', alt: 'Husky TV', width: 846, height: 231 }), link('ib', 'search', t('search'), '#/search/live')),
-    installBanner(), going, h('section', { class: 'tiles' }, tile('live_tv', '#/live', 'w2 w4'), tile('multi', '#/live', 'w1 up', (e) => { e.preventDefault(); multi.open(); }), tile('movies', '#/movies'), tile('series', '#/series'), TILES.map((k) => tile(k, `#/live/${k}`, 'w1'))), chans) };
+    installBanner(), going, h('section', { class: 'tiles' }, tile('live_tv', '#/live', 'w2'), tile('movies', '#/movies'), tile('series', '#/series'), TILES.map((k) => tile(k, `#/live/${k}`, 'w1'))), chans) };
 }
 
 // ---------- El cuadrito: el video sigue a un lado mientras se busca otra cosa ----------
@@ -213,8 +207,8 @@ function live(theme = '') {
   fill(body, draw, [loading(t('loading_channels'))]);
   const drawn = () => store.favs().join();
   let was = drawn();
-  return { keep: true, picks: true, tab: 'live', title: t('live_tv'), show: () => { if (theme === 'favorites' && was !== drawn()) { was = drawn(); fill(body, draw, []); } },
-    el: h('div', null, h('div', { class: 'stick' }, topbar(t('live_tv'), h('button', { type: 'button', class: 'pill', onclick: () => (multi.picking() ? multi.quit() : multi.open()) }, icon('multi'), h('span', null, t('multi'))), link('ib', 'search', t('search_channel'), '#/search/live')), chips), filters, body) };
+  return { keep: true, tab: 'live', title: t('live_tv'), show: () => { if (theme === 'favorites' && was !== drawn()) { was = drawn(); fill(body, draw, []); } },
+    el: h('div', null, h('div', { class: 'stick' }, topbar(t('live_tv'), link('ib', 'search', t('search_channel'), '#/search/live')), chips), filters, body) };
 }
 
 function channel(id) {
@@ -233,7 +227,7 @@ function channel(id) {
     store.addRecent(c.id);
     player.open({ url: api.liveUrl(c.id), title: c.n, sub: '', art: c.l });
     const epg = h('div', { class: 'epg' });
-    pane.replaceChildren(h('div', { class: 'chan-top' }, picture(c.l, c.n, 'logo'), h('div', null, h('h1', null, c.n), h('p', null, place(c))), button('ib', 'multi', t('multi'), () => multi.open([c])), star(c.id)), epg);
+    pane.replaceChildren(h('div', { class: 'chan-top' }, picture(c.l, c.n, 'logo'), h('div', null, h('h1', null, c.n), h('p', null, place(c))), star(c.id)), epg);
     more.querySelectorAll('.row').forEach((r) => r.classList.toggle('now', r.dataset.id === c.id));
     guide(c, epg);
   }
@@ -503,7 +497,7 @@ function search(scope = 'live') {
   };
   input.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(run, 220); });
   run();
-  return { keep: true, picks: scope === 'live', title: t('search'), ready: () => !typed.text && input.focus(), el: h('div', null, h('div', { class: 'stick' },
+  return { keep: true, title: t('search'), ready: () => !typed.text && input.focus(), el: h('div', null, h('div', { class: 'stick' },
     h('form', { class: 'searchbar', role: 'search', onsubmit: (e) => { e.preventDefault(); input.blur(); run(); } }, button('ib', 'arrow_back', t('back'), back), h('label', { class: 'find' }, icon('search'), input)),
     h('nav', { class: 'chips', 'aria-label': t('search') }, [['live', 'channels'], ['movies', 'movies'], ['series', 'series']].map(([k, n]) => h('a', { href: `#/search/${k}`, 'aria-current': k === scope ? 'page' : null, onclick: (e) => { e.preventDefault(); swap(`#/search/${k}`); } }, t(n))))), body) };
 }
@@ -520,7 +514,7 @@ function profile() {
     render();
   });
   const out = () => {
-    const d = sheet(t('sign_out_q'), h('p', { class: 'lead' }, t('sign_out_text')), h('div', { class: 'acts' }, h('button', { type: 'button', class: 'btn', onclick: async () => { d.close(); shut(); multi.quit(); await api.signOut(); kept.clear(); sheets.clear(); known.clear(); talks.clear(); forget(); setQueue('', []); typed.text = ''; history.replaceState({ i: at }, '', '#/'); render(); } }, t('sign_out')), h('button', { type: 'button', class: 'btn ghost', onclick: () => d.close() }, t('cancel'))));
+    const d = sheet(t('sign_out_q'), h('p', { class: 'lead' }, t('sign_out_text')), h('div', { class: 'acts' }, h('button', { type: 'button', class: 'btn', onclick: async () => { d.close(); shut(); await api.signOut(); kept.clear(); sheets.clear(); known.clear(); talks.clear(); forget(); setQueue('', []); typed.text = ''; history.replaceState({ i: at }, '', '#/'); render(); } }, t('sign_out')), h('button', { type: 'button', class: 'btn ghost', onclick: () => d.close() }, t('cancel'))));
   };
   return { tab: 'profile', title: t('profile'), el: h('div', null, h('div', { class: 'stick' }, topbar(t('profile'))),
     h('section', { class: 'card' }, h('div', { class: 'who' }, h('span', { class: 'face' }, icon('person')), h('div', null, h('strong', null, s.user), h('span', { class: 'live-dot' }, t('active')))), line(t('expires'), a.exp ? api.date(a.exp) : t('never')), a.max && a.max !== '0' && line(t('devices'), a.max)),
@@ -538,7 +532,6 @@ function build() {
   const [a = '', b, c, d] = location.hash.replace(/^#\/?/, '').split('/').map((x) => { try { return decodeURIComponent(x); } catch { return x; } });
   if (a === 'live') return live(b);
   if (a === 'channel' && b) return channel(b);
-  if (a === 'multi' && b) { shut(); return multi.view(b.split(',')); }
   if (a === 'movies' || a === 'series') return b ? category(a, b) : catalog(a);
   if (a === 'movie' && b) return detail('movie', b);
   if (a === 'serie' && b) return detail('series', b);
@@ -559,7 +552,7 @@ function render(fresh = true) {
   const signed = api.current() && !api.current().locked, old = page;
   if (old) { old.y = scrollY; old.hide?.(); old.el.remove(); }
   if (fresh) kept.delete(at);
-  if (!signed) { shut(); multi.quit(); }
+  if (!signed) shut();
   // De vuelta al video del cuadrito: es la misma pantalla, y el video ni se entera
   const big = aside && !aside.stale && !startOver && aside.hash === location.hash ? aside : null;
   if (big) aside = null;
@@ -570,7 +563,6 @@ function render(fresh = true) {
   root.append(page.el);
   big?.player.small(false);
   if (again) page.show?.();
-  multi.show(!!page.picks);
   document.title = `${page.title} · Husky TV`;
   document.body.className = page.bare ? 'bare' : page.full ? `full ${page.dark ? 'dark' : ''}` : page.over ? 'over' : '';
   tabs.hidden = !!(page.bare || page.full);
@@ -578,9 +570,6 @@ function render(fresh = true) {
   scrollTo(0, again ? page.y : 0);
   page.ready?.();
 }
-
-// Desde la multivista: a la lista de canales de la que se venía, o a la de todos
-multi.setup({ go, back, swap, list: () => { if (page?.picks) return; if (kept.get(at - 1)?.picks) history.back(); else go('#/live'); } });
 
 addEventListener('hashchange', () => {
   const i = history.state?.i;

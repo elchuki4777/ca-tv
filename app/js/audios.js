@@ -243,7 +243,8 @@ function mix(M, get, videoCodec, tracks, el, index, start, onfail) {
       if (dead || source.readyState !== 'open') return;
       source.duration = total;
       const part = (kind, track, codec, recode = false) => ({ kind, track, recode, buffer: source.addSourceBuffer(mime(kind, codec)), run: 0, job: Promise.resolve(), end: false, next: '' });
-      parts = [part('video', video, videoCodec), part('audio', audio[index], sound(index), sound(index) !== tracks[index].codec)];
+      parts = [part('audio', audio[index], sound(index), sound(index) !== tracks[index].codec)];
+      if (el.tagName === 'VIDEO') parts.unshift(part('video', video, videoCodec)); // en un <audio> solo va el sonido
       if (start > 0) el.currentTime = start;
       parts.forEach((k) => restart(k, start));
       el.addEventListener('seeking', () => { const t = el.currentTime; if (!parts.every((k) => has(k, t))) parts.forEach((k) => restart(k, t)); }, { signal: off.signal });
@@ -257,7 +258,7 @@ function mix(M, get, videoCodec, tracks, el, index, start, onfail) {
     /** Cambia el audio sin mover la película. */
     pick(i) {
       if (i === index || !parts.length) return;
-      const k = parts[1];
+      const k = parts.at(-1);
       if (sound(i) !== sound(index)) k.next = mime('audio', sound(i));
       index = i;
       k.track = audio[i];

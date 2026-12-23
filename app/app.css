@@ -103,7 +103,6 @@ b, strong { color: var(--blanco); font-weight: 650 }
 .tile strong { font-size: 18px; font-weight: 800; font-style: italic; font-stretch: 118%; line-height: 1.1 }
 .tile.w2 { grid-column: span 6; min-height: 136px } .tile.w2 strong { font-size: 25px } .tile.w2 img { width: 62px; height: 62px }
 .tile.w1 { grid-column: span 2; min-height: 104px; padding: 10px } .tile.w1 strong { font-size: 15px; font-stretch: 108% } .tile.w1 img { width: 42px; height: 42px }
-.tile.w2.w4 { grid-column: span 4 } .tile.w1.up { min-height: 136px } .tile.up img { width: 48px; height: 48px }
 .tile:active { filter: brightness(1.3) }
 .shelf { padding-bottom: 24px }
 .shelf-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 44px; padding: 0 var(--lado) }
@@ -213,40 +212,6 @@ body.dark { background: #000 }
 .mini .pmsg { padding: 10px 36px 10px 14px; font-size: 12px; line-height: 1.3 } .mini .pmsg > :not(p), .mini .pmsg span { display: none } .mini.bad .pp { display: none }
 .mini.floating { opacity: 0; pointer-events: none } /* ya se ve en la ventana flotante del celular */
 .con-mini body { padding-bottom: calc(var(--piso) + var(--mini-h) + 24px) } .con-mini #toast { bottom: calc(var(--piso) + var(--mini-h) + 14px) }
-
-/* Multivista: escoger. La charola de abajo junta los canales, y en la lista cada uno lleva su número */
-.pill { display: flex; align-items: center; gap: 7px; flex: none; min-height: 40px; padding: 0 14px 0 11px; font-size: 14px; font-weight: 700; color: var(--blanco); background: #ffffff1c; border-radius: 20px } .pill .i { width: 20px; height: 20px } .pill:active { filter: brightness(1.3) } .escoge .pill { background: var(--rojo) }
-@media (max-width: 359px) { .pill { padding: 0 10px } .pill span { display: none } }
-.pick { display: none; place-items: center; width: 32px; height: 32px; flex: none; margin: 0 12px 0 auto; font-weight: 800; color: #a89b9b; border: 2px solid #6b5555; border-radius: 50% } .pick .i { width: 17px; height: 17px }
-.escoge .row .star { display: none } .escoge .pick { display: grid } .escoge .row.sel { background: #2a0d0d } .sel .pick { color: #fff; background: var(--rojo); border-color: var(--rojo) }
-#tray { position: fixed; inset: auto 0 calc(var(--tabs) + var(--abajo)); z-index: 6; padding: 6px calc(env(safe-area-inset-right) + var(--lado)) 14px calc(env(safe-area-inset-left) + var(--lado)); background: #1a1212; border-top: 1px solid #4d3434; border-radius: 18px 18px 0 0; box-shadow: 0 -12px 30px #000000b3; animation: sube .22s cubic-bezier(.2, .8, .3, 1) }
-.tray-top, .tray-in { display: flex; align-items: center; max-width: 620px; margin: auto } .tray-top { gap: 10px; min-height: 44px } .tray-top .ib { margin-right: -10px } .tray-top > span { flex: 1; min-width: 0; font-size: 14px; color: var(--tenue); overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
-.again { display: flex; align-items: center; gap: 6px; flex: none; min-height: 36px; padding: 0 12px 0 9px; font-size: 13px; font-weight: 650; color: var(--blanco); background: #ffffff1c; border-radius: 18px } .again .i { width: 17px; height: 17px }
-.tray-in { gap: 14px } .tray-in .btn { min-height: 50px; padding: 0 18px 0 13px } .tray-in .btn:disabled { opacity: 1; color: #8d7676; background: #2c1f1f } .slots { flex: 1; min-width: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 9px }
-.slot { position: relative; display: grid; place-items: center; height: 50px; font-weight: 800; color: #7d6a6a; border: 1.5px dashed #5b4444; border-radius: 11px } .slot.next { color: var(--vivo); border-color: var(--vivo) } .slot.lock { color: #a89b9b; background: #ffffff0d; border-style: solid; border-color: #3a2a2a } .slot.lock .i { width: 19px; height: 19px }
-.slot:has(.pic) { border: 2px solid var(--rojo) } .slot .logo.pic { width: 100%; height: 100%; border-radius: 8px } .slot > i { position: absolute; left: -7px; top: -8px; display: grid; place-items: center; width: 20px; height: 20px; font-size: 12px; font-style: normal; color: #fff; background: var(--rojo); border-radius: 50% } .slot .sx { position: absolute; right: -7px; top: -8px; width: 20px; height: 20px; padding: 4px; color: #160d0d; background: #fff; border-radius: 50%; stroke-width: 3.5 }
-.escoge { --piso: calc(var(--tabs) + var(--abajo) + 128px) } .escoge body { padding-bottom: calc(var(--piso) + 16px) } .escoge #toast { bottom: calc(var(--piso) + 4px) }
-@media (orientation: landscape) and (max-height: 540px) { /* acostado no sobra alto: la charola en un renglón, en lugar de las pestañas */
-  .escoge { --piso: calc(var(--abajo) + 72px) } .escoge #tabs { display: none } #tray { bottom: 0; display: flex; align-items: center; gap: 18px; padding-block: 11px calc(var(--abajo) + 11px); border-radius: 0 } .tray-top { order: 1; flex: none; margin: 0; min-height: 0 } .tray-top strong { display: none } .tray-in { flex: 1; max-width: none; margin: 0 }
-}
-
-/* Multivista: ver. Cada canal va donde diga plan() en multi.js. Celular parado: botones abajo. Acostado: encima, y se van solos */
-.multi { position: fixed; inset: 0; z-index: 8; display: flex; flex-direction: column; padding: var(--arriba) env(safe-area-inset-right) var(--abajo) env(safe-area-inset-left); color: #fff; background: #000; user-select: none; -webkit-user-select: none }
-.mbar { display: flex; align-items: center; gap: 2px; min-height: 54px; padding: 4px 6px } .mbar strong { font-size: 17px } .mtiles { position: relative; flex: 1; min-height: 0; overflow: hidden } .mtools { flex: none; min-height: 66px; padding: 4px 8px }
-.mv { position: absolute; overflow: hidden; background: #0f0b0b; transition: left .28s cubic-bezier(.2, .8, .3, 1), top .28s cubic-bezier(.2, .8, .3, 1), width .28s cubic-bezier(.2, .8, .3, 1), height .28s cubic-bezier(.2, .8, .3, 1) } .mbox { position: absolute; inset: 0 auto 0 0; width: var(--vw, 100%); overflow: hidden; background: #000 }
-.mbox video { width: 100%; height: 100%; object-fit: contain } .mbox .ring { position: absolute; inset: 0; display: none; margin: auto } .wait .mbox .ring { display: block } .mv:not(.main) .ring { width: 26px; height: 26px }
-.mname { position: absolute; inset: auto 0 0; display: flex; align-items: center; gap: 6px; padding: 20px 10px 6px; font-size: 12px; line-height: 1.3; background: linear-gradient(transparent, #000000c2) } .mname b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap } .mname .i { display: none; width: 17px; height: 17px; color: var(--vivo) } .loud .mname .i { display: block } .main .mname { font-size: 15px }
-.mhit { position: absolute; inset: 0; width: 100%; height: 100% } .mhit:focus-visible { outline-offset: -3px } .mhit:active { background: #ffffff14 }
-.minfo { display: none } .side .minfo { position: absolute; inset: 0 48px 0 calc(var(--vw) + 13px); display: grid; align-content: center; gap: 3px; pointer-events: none } .minfo strong { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; line-height: 1.25 } .minfo small { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; line-height: 1.3 } .side .mname { display: none }
-.pb.mx { position: absolute; top: 0; right: 0; min-width: 44px; height: 44px; background: radial-gradient(circle, #000000b8 15.5px, transparent 16.5px) } .mx .i { width: 18px; height: 18px } .side .mx { top: calc(50% - 22px); right: 2px; background: none; color: var(--tenue) } .multi:not(.even) .main .mx { display: none }
-.even .loud::after { content: ""; position: absolute; inset: 0; border: 3px solid var(--vivo); pointer-events: none }
-.mnote { position: absolute; inset: 0 auto 0 0; width: var(--vw, 100%); display: none; place-content: center; justify-items: center; gap: 9px; padding: 8px; font-size: 13px; line-height: 1.3; text-align: center; background: #0f0b0b; pointer-events: none } .bad .mnote { display: grid } .side .mnote { gap: 6px; padding: 4px; font-size: 12px; line-height: 1.25 } .side .mnote .btn { min-height: 32px } .mnote p { text-wrap: balance } .mnote .btn { min-height: 36px; font-size: 13px; background: #ffffff24; pointer-events: auto } .main .mnote { gap: 14px; font-size: 16px } .main .mnote .btn { min-height: 44px; font-size: 15px }
-@media (orientation: landscape), (min-width: 700px) { .mtools { position: absolute; top: calc(var(--arriba) + 4px); right: calc(env(safe-area-inset-right) + 6px); z-index: 2; min-height: 0; padding: 0; gap: 2px } }
-@media (orientation: landscape) and (max-height: 540px) {
-  .multi { padding-block: 0 } .mbar { position: absolute; top: 0; left: 0; z-index: 1; padding: 4px 40px 4px calc(env(safe-area-inset-left) + 8px); background: linear-gradient(90deg, #000000b8 55%, transparent) } .mbar, .mtools, .mx { transition: opacity .2s, visibility .2s }
-  .mtools { inset: auto 0 0; justify-content: center; gap: 10px; padding: 34px 8px calc(var(--abajo) + 4px); background: linear-gradient(transparent, #000000d9 60%); pointer-events: none } .mtools > * { pointer-events: auto }
-  .multi:not(.on) :is(.mbar, .mtools, .mx) { opacity: 0; visibility: hidden }
-}
 
 /* Canal: el video se queda arriba y la lista corre debajo */
 .hole { width: 100%; aspect-ratio: 16/9; margin-top: var(--arriba) } .watch::before { content: ""; position: fixed; inset: 0 0 auto; height: var(--arriba); background: #000; z-index: 5 }

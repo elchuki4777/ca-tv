@@ -11,16 +11,18 @@ import { describe, sharp } from './voices.js';
 const ua = navigator.userAgent;
 export const IOS = /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
 export const ANDROID = /Android/.test(ua);
-export const APPLE = IOS || /^Apple/.test(navigator.vendor);
+const APPLE = IOS || /^Apple/.test(navigator.vendor);
 const installed = navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
 const SYSTEM = `${IOS ? `iOS ${(/OS (\d+[_.]\d+)/.exec(ua) || /Version\/(\d+\.\d+)/.exec(ua) || [])[1]?.replace('_', '.') || '?'}` : ANDROID ? `Android ${(/Android (\d+)/.exec(ua) || [])[1] || '?'}` : 'PC'} · ${VERSION}`;
 
 // Un solo <video> para toda la app: el iPhone deja arrancar solo al que la persona ya tocó una vez
 const video = h('video', { playsinline: true, 'webkit-playsinline': true, 'x-webkit-airplay': 'allow', preload: 'auto' });
-// El primer toque en la app le da ese permiso: así la película arranca sola aunque antes haya que buscar el idioma
-addEventListener('click', () => !video.hasAttribute('src') && video.load(), { capture: true, once: true });
-// Y vive fuera de las pantallas: al pasar de una a otra no se mueve de lugar, que en el iPhone lo cortaría
-const stage = h('div', { id: 'stage' });
+// Al salir de la app, el iPhone pausa el video pero no a un <audio>: ahí sigue sonando lo que se estaba viendo
+const sound = IOS && h('audio', { preload: 'auto' });
+// El primer toque en la app les da ese permiso: así la película arranca sola aunque antes haya que buscar el idioma
+addEventListener('click', () => [video, sound].forEach((m) => m && !m.hasAttribute('src') && m.load()), { capture: true, once: true });
+// Y viven fuera de las pantallas: al pasar de una a otra no se mueven de lugar, que en el iPhone los cortaría
+const stage = h('div', { id: 'stage' }, sound);
 document.body.append(stage);
 
 const hlsLib = () => script(HLS_URL, HLS_HASH, 'Hls');
@@ -75,14 +77,18 @@ export function createPlayer(o) {
   const bad = new Set(); // formas de tocarla que este equipo no pudo
   let asleep = false, picked = false, dragging = false, moved = 0, last = -1, steady = 0, pausedAt = 0, saved = 0;
   let emptied = 0, backAt = 0; // cuándo se le quitó el video de adentro, y cuándo volvió la app a la pantalla
+  let media = sound && document.hidden ? sound : video; // lo que está sonando: el video o, fuera de la app en el iPhone, solo su sonido
+  let wants = false, held = false, chosen = ''; // va andando; lo pausó la persona, así que no arranca solo; el audio del canal que se venía oyendo
   let film = null, goal = 0, jumped = 0, stuck = 0; // las escenas de esta copia, a dónde va la barra, cuándo se brincó y cuántos segundos se ha trabado
   const off = new AbortController();
   const on = (target, names, fn) => names.split(' ').forEach((n) => target.addEventListener(n, fn, { signal: off.signal }));
+  /** Avisos de lo que está sonando; los del otro no cuentan. */
+  const hear = (names, fn) => [video, sound].forEach((m) => m && on(m, names, () => m === media && fn()));
 
   // ---------- Pantalla ----------
   const title = h('strong'), sub = h('span'), spin = h('div', { class: 'ring big' }), note = h('p', { class: 'note', role: 'status' }), msg = h('div', { class: 'pmsg', role: 'alert' });
   const ten = (name, by) => { const b = button('pb', name, t(name), () => seek(by)); b.append(h('i', { 'aria-hidden': 'true' }, '10')); return b; };
-  const toggle = () => (video.paused ? resume() : video.pause()), play = button('pb main', 'pause', t('pause'), toggle), play2 = button('pb pp', 'pause', t('pause'), toggle);
+  const toggle = () => (media.paused ? resume() : halt()), play = button('pb main', 'pause', t('pause'), toggle), play2 = button('pb pp', 'pause', t('pause'), toggle);
   const time = h('span', { class: 'time' }), end = h('span', { class: 'time' }), shot = h('span', { class: 'shot' }), when = h('b');
   const bar = h('div', { class: 'pbar', role: 'slider', tabindex: 0, 'aria-label': t('position'), 'aria-valuemin': 0, onpointerdown: take, onpointermove: carry, onpointerup: leave, onpointercancel: leave }, h('i'), h('div', { class: 'scene' }, shot, when));
   const tool = (name, label, act, hidden = false) => h('button', { type: 'button', class: 'pb wide', hidden, onclick: act }, icon(name), h('span', null, label));
@@ -119,7 +125,7 @@ export function createPlayer(o) {
 
   // ---------- Arranque y cortes ----------
   function open(next) {
-    close(); item = next; tries = 0; fixes = 0; from = next.start || 0; picked = false; asleep = false; saved = 0; stuck = 0; src = null; trace = []; bad.clear();
+    close(); item = next; tries = 0; fixes = 0; from = next.start || 0; picked = false; asleep = false; saved = 0; stuck = 0; src = null; trace = []; bad.clear(); wants = true; held = false; pausedAt = 0; chosen = '';
     next.voices?.again();
     title.textContent = next.title; sub.textContent = next.sub || '';
     audio.hidden = grade.hidden = o.live; mute.hidden = true;
@@ -130,9 +136,11 @@ export function createPlayer(o) {
     show(5000);
   }
 
-  /** [again]: enseguida se abre otra vez. En la ventana flotante no se deja vacío ni un momento, porque el celular la cerraría. */
+  /** Corta la conexión: la cuenta tiene un límite. */
+  const empty = (m) => { if (m && m.hasAttribute('src')) { m.removeAttribute('src'); m.load(); } };
+  /** [again]: enseguida se abre otra vez. En la ventana flotante, o fuera de la app, no se deja vacío ni un momento: el celular lo daría por terminado. */
   function stop(again) {
-    const keepOpen = again && !hls && !blend && inWindow();
+    const keepOpen = again && !hls && ((!blend && inWindow()) || media === sound);
     turn++;
     emptied = Date.now();
     clearTimeout(timer);
@@ -141,7 +149,7 @@ export function createPlayer(o) {
     blend?.stop();
     blend = null;
     file?.rest();
-    if (video.hasAttribute('src') && !keepOpen) { video.removeAttribute('src'); video.load(); } // corta la conexión: la cuenta tiene un límite
+    if (!keepOpen) { empty(video); empty(sound); }
   }
   const close = () => { file?.rest(); file = null; };
 
@@ -165,18 +173,18 @@ export function createPlayer(o) {
     if (!next) return give('format');
     src = next;
     if (film && film.url !== src.file.url) { film.close(); film = null; }
-    if (!split(src)) { close(); video.src = src.file.url; return go(); }
+    if (!split(src)) { close(); media.src = src.file.url; return go(); }
     const slow = say(t('preparing'), 4000);
     try {
       if (!again) { close(); const f = await openFile(src.file.url, 25000); if (mine !== turn) return f.rest(); file = f; }
       if (!file.mixable || !file.tracks[src.index]?.ok) throw new Error('sin partes');
     } catch (e) { if (mine === turn) failed(e); return; } finally { clearTimeout(slow); }
-    blend = file.mix(video, src.index, from, (e) => mine === turn && failed(e));
+    blend = file.mix(media, src.index, from, (e) => mine === turn && failed(e));
     go();
   }
 
   async function startLive(mine) {
-    if (APPLE) { video.src = item.url; return go(); }
+    if (APPLE) { media.src = item.url; return go(); }
     let Hls;
     try { Hls = await hlsLib(); } catch { if (mine === turn) lost(0); return; }
     if (mine !== turn) return;
@@ -195,16 +203,17 @@ export function createPlayer(o) {
   }
 
   function go() {
-    video.play().catch((e) => {
-      if (e.name !== 'NotAllowedError') return;
-      busy(false, t('tap_play'));
-      show();
-    });
+    const ask = () => { wants = false; busy(false, t('tap_play')); show(); if (media === sound) empty(sound); }; // si afuera no lo dejan sonar, no gasta la conexión
+    if (held) return ask();
+    const mine = media;
+    mine.play().catch((e) => e.name === 'NotAllowedError' && mine === media && ask());
   }
+  function halt() { held = true; media.pause(); }
   function resume() {
     if (el.classList.contains('bad')) return;
+    held = false;
     // Un canal pausado mucho rato se quedó atrás: vuelve a entrar en lo que va ahora
-    if (o.live && pausedAt && Date.now() - pausedAt > 25000) { tries = 0; start(); } else go();
+    if ((o.live && pausedAt && Date.now() - pausedAt > 25000) || (media === sound && !sound.hasAttribute('src'))) { tries = 0; start(); } else go();
   }
 
   /** Qué contesta el servidor por este video; 0 = nada. */
@@ -217,8 +226,8 @@ export function createPlayer(o) {
   async function failed(error) {
     const mine = turn, now = src, info = now.file.info;
     film?.blame();
-    if (video.currentTime > 1) from = video.currentTime;
-    const why = error?.message || (video.error ? `error ${video.error.code}` : '');
+    if (media.currentTime > 1) from = media.currentTime;
+    const why = error?.message || (media.error ? `error ${media.error.code}` : '');
     busy(true, tries ? t('reconnecting') : '');
     const status = await check(now.file.url);
     if (mine !== turn) return;
@@ -236,7 +245,7 @@ export function createPlayer(o) {
     film?.blame();
     const max = !o.live ? 3 : status === 404 ? 1 : status === 403 || status === 401 ? 2 : 5;
     if (tries >= max) return explain(status);
-    if (!o.live && video.currentTime > 1) from = video.currentTime;
+    if (!o.live && media.currentTime > 1) from = media.currentTime;
     busy(true, t('reconnecting'));
     timer = setTimeout(start, (status === 429 ? [3000, 6000, 12000] : [1000, 2000, 3000, 5000, 8000])[tries++]);
   }
@@ -263,7 +272,7 @@ export function createPlayer(o) {
   }
 
   // ---------- Eventos del video ----------
-  on(video, 'loadedmetadata', () => { if (!o.live && !blend && from > 0) video.currentTime = from; aim(); });
+  hear('loadedmetadata', () => { if (!o.live && !blend && from > 0) media.currentTime = from; aim(); });
   on(video, 'loadedmetadata resize', () => {
     if (!video.videoWidth) return;
     el.style.setProperty('--ar', video.videoWidth / video.videoHeight);
@@ -272,27 +281,29 @@ export function createPlayer(o) {
     if (src?.file.info && !sharp(src.file.info.size)) { src.file.info.size = [video.videoWidth, video.videoHeight]; item.voices.changed(); }
   });
   on(window, 'resize', size);
-  on(video, 'playing', () => { busy(false); o.live ? tracks() : aim(); show(); });
-  on(video, 'waiting seeking', () => video.hasAttribute('src') && !video.paused && busy(true));
-  on(video, 'seeked canplay', () => video.paused && busy(false, note.textContent));
-  on(video, 'play pause', () => {
-    for (const b of [play, play2]) { b.replaceChildren(icon(video.paused ? 'play_arrow' : 'pause')); b.title = t(video.paused ? 'play' : 'pause'); b.setAttribute('aria-label', b.title); }
-    pausedAt = video.paused ? Date.now() : 0;
-    video.paused ? keep() : 0;
+  hear('playing', () => { busy(false); o.live ? tracks() : aim(); show(); });
+  hear('waiting seeking', () => media.hasAttribute('src') && !media.paused && busy(true));
+  hear('seeked canplay', () => media.paused && busy(false, note.textContent));
+  hear('play pause', () => {
+    for (const b of [play, play2]) { b.replaceChildren(icon(media.paused ? 'play_arrow' : 'pause')); b.title = t(media.paused ? 'play' : 'pause'); b.setAttribute('aria-label', b.title); }
+    wants = !media.paused;
+    if (wants) held = false;
+    pausedAt = wants ? 0 : Date.now();
+    if (!wants) keep();
     show();
   });
-  on(video, 'ended', () => (o.live ? lost(0) : (keep(), o.onended?.())));
-  on(video, 'error', () => {
-    if (!video.hasAttribute('src') || hls || !video.error) return;
+  hear('ended', () => (o.live ? lost(0) : (keep(), o.onended?.())));
+  hear('error', () => {
+    if (!media.hasAttribute('src') || hls || !media.error) return;
     if (!o.live) return steady > 10 ? lost(0) : failed(); // si ya iba bien, solo se cortó
     // El iPhone no dice por qué falló un canal: se pregunta, para no insistir medio minuto con uno que no transmite
     const mine = turn;
     check(item.url).then((s) => mine === turn && lost(s > 299 ? s : 0));
   });
-  on(video, 'timeupdate', () => {
-    if (video.currentTime !== last) { last = video.currentTime; moved = Date.now(); }
-    if (!o.live && !dragging) paint(video.currentTime);
-    if (Math.abs(video.currentTime - saved) > 5) keep();
+  hear('timeupdate', () => {
+    if (media.currentTime !== last) { last = media.currentTime; moved = Date.now(); }
+    if (!o.live && !dragging) paint(media.currentTime);
+    if (Math.abs(media.currentTime - saved) > 5) keep();
   });
   on(video, 'enterpictureinpicture leavepictureinpicture webkitpresentationmodechanged', () => {
     const was = el.classList.contains('floating'), now = !!inWindow();
@@ -303,17 +314,17 @@ export function createPlayer(o) {
   });
   on(video, 'webkitplaybacktargetavailabilitychanged', (e) => { air.hidden = e.availability !== 'available'; });
 
-  if (video.audioTracks?.addEventListener) for (const n of ['addtrack', 'change']) video.audioTracks.addEventListener(n, () => item && !video.paused && (o.live ? tracks() : aim()), { signal: off.signal }); // Safari los avisa después de empezar
+  for (const m of [video, sound]) if (m && m.audioTracks?.addEventListener) on(m.audioTracks, 'addtrack change', () => m === media && item && !m.paused && (o.live ? tracks() : aim())); // Safari los avisa después de empezar
   const watch = setInterval(() => {
-    if (!item || asleep || video.paused || el.classList.contains('bad') || !video.hasAttribute('src')) return;
+    if (!item || asleep || media.paused || el.classList.contains('bad') || !media.hasAttribute('src')) return;
     const still = Date.now() - moved;
     if (still < 2000) {
       if (o.live && !picked && steady > 1) tracks();
       if (++steady === 20) tries = fixes = 0; // ya va bien: los próximos cortes empiezan de cero
       // Con internet lento, leer el índice de las escenas trabaría la película: se espera a tener de sobra ya bajado
-      if (steady > 8 && !film && !o.live && !navigator.connection?.saveData && ahead() > 25) shots().warm();
+      if (steady > 8 && !film && !o.live && media === video && !navigator.connection?.saveData && ahead() > 25) shots().warm();
       // Safari no dejó cambiar el audio de esta copia: se prueba de otra forma
-      if (steady === 4 && src?.how === 'tracks' && (video.audioTracks?.length || 0) < 2) { bad.add(src.id); from = video.currentTime; return start(); }
+      if (steady === 4 && media === video && src?.how === 'tracks' && (video.audioTracks?.length || 0) < 2) { bad.add(src.id); from = video.currentTime; return start(); }
       // Chrome puede mostrar la imagen y no abrir el sonido (AC3): se busca otra copia, o se ofrece VLC
       if (steady === 6 && video.webkitAudioDecodedByteCount === 0 && video.webkitVideoDecodedByteCount > 0 && ANDROID && !video.muted) {
         if (!o.live) { bad.add(src.id); if (item.voices.source(bad)) { from = video.currentTime; return start(); } }
@@ -332,14 +343,14 @@ export function createPlayer(o) {
 
   /** Cuántos segundos de película ya están bajados por delante. */
   function ahead() {
-    const b = video.buffered, at = video.currentTime;
+    const b = media.buffered, at = media.currentTime;
     for (let i = 0; i < b.length; i++) if (at >= b.start(i) - 0.5 && at <= b.end(i)) return b.end(i) - at;
     return 0;
   }
   function keep() {
-    if (o.live || !video.duration || !isFinite(video.duration) || !video.currentTime) return;
-    saved = video.currentTime;
-    o.ontime?.(video.currentTime, video.duration);
+    if (o.live || !media.duration || !isFinite(media.duration) || !media.currentTime) return;
+    saved = media.currentTime;
+    o.ontime?.(media.currentTime, media.duration);
   }
   function seek(by) {
     if (!isFinite(video.duration)) return;
@@ -409,7 +420,7 @@ export function createPlayer(o) {
   // ---------- Idioma, pantalla completa y ventana flotante ----------
   /** Safari puede empezar con otro de los audios del archivo (escoge por el idioma del iPhone): se pone el que se pidió. */
   function aim() {
-    const own = [...(video.audioTracks || [])];
+    const own = [...(media.audioTracks || [])];
     if (o.live || blend || !src || own.length < 2 || own.length !== src.count || own[src.index].enabled) return;
     for (const x of own) x.enabled = x === own[src.index];
   }
@@ -418,13 +429,14 @@ export function createPlayer(o) {
     bad.clear();
     trace = [];
     tries = 0;
+    held = false;
     const next = item.voices.source(bad);
     if (next && src && next.file === src.file && !el.classList.contains('bad')) {
       if (next.index === src.index) return;
       if (blend && split(next)) { blend.pick(next.index); src = next; return; }
-      if (!blend && (video.audioTracks?.length || 0) === next.count) { src = next; return aim(); }
+      if (!blend && (media.audioTracks?.length || 0) === next.count) { src = next; return aim(); }
     }
-    if (video.currentTime > 1) from = video.currentTime;
+    if (media.currentTime > 1) from = media.currentTime;
     msg.replaceChildren();
     el.classList.remove('bad');
     start();
@@ -440,7 +452,7 @@ export function createPlayer(o) {
   // Canales: los audios los dice la transmisión
   function list() {
     if (hls) return hls.audioTracks.map((a, i) => ({ name: a.name, lang: a.lang, on: hls.audioTrack === i, pick: () => { hls.audioTrack = i; } }));
-    const own = [...(video.audioTracks || [])];
+    const own = [...(media.audioTracks || [])];
     return own.map((a) => ({ name: a.label, lang: a.language, on: a.enabled, pick: () => { for (const x of own) x.enabled = x === a; } }));
   }
   function tracks() {
@@ -448,8 +460,8 @@ export function createPlayer(o) {
     audio.hidden = all.length < 2;
     if (picked || all.length < 2) return;
     picked = true;
-    const now = all.find((x) => x.on), best = all.reduce((a, b) => (b.points > a.points ? b : a));
-    if (best !== now && (!now || best.points > now.points)) best.pick();
+    const now = all.find((x) => x.on), same = all.find((x) => x.name === chosen), best = same || all.reduce((a, b) => (b.points > a.points ? b : a));
+    if (best !== now && (!now || same || best.points > now.points)) best.pick();
   }
   /** La calidad de lo que se está viendo. */
   const gradeNow = () => sharp(src?.file.info?.size) || src?.q || '';
@@ -482,9 +494,9 @@ export function createPlayer(o) {
   function landed(tries = 4) {
     if (!mini || inWindow()) return;
     if (document.hidden) { if (tries) setTimeout(() => landed(tries - 1), 250); else o.onclose(); return; } // la cerró estando afuera
-    if (Date.now() - backAt < 4000) { o.onbig(); return go(); } // vino a verlo en grande
+    if (Date.now() - backAt < 4000) { o.onbig(); held = false; return go(); } // vino a verlo en grande
     // Estaba en la app: queda el cuadrito de aquí en pausa, por si lo quería agrandar. Si no lo toca, se quita solo
-    video.pause();
+    halt();
     setTimeout(() => mini && video.paused && !inWindow() && o.onclose(), 8000);
   }
   const outside = () => inWindow() || video.webkitCurrentPlaybackTargetIsWireless;
@@ -550,23 +562,47 @@ export function createPlayer(o) {
     fly(was);
   }
 
-  // Al salir de la app se suelta el canal: si no, la cuenta sigue contando un equipo conectado
+  // ---------- Al salir de la app y al volver ----------
+  // Si no va a seguir sonando, se suelta el canal: la cuenta seguiría contando un equipo conectado
   function rest() {
     keep();
     if (!o.live) return video.pause();
     if (item && !el.classList.contains('bad')) { asleep = true; stop(); }
   }
+  /** ¿Se estaba viendo? El iPhone pausa el video por su cuenta un instante antes de avisar que se salió de la app. */
+  const going = () => !!item && !held && !video.ended && !el.classList.contains('bad') && (wants || !video.paused || Date.now() - pausedAt < 1500);
+  /** Pasa lo que se está oyendo de un lado a otro ([to]: el video o solo su sonido), en el mismo segundo y con el mismo audio. */
+  async function pass(to) {
+    const old = media;
+    if (o.live) { chosen = (picked && describe(list()).find((x) => x.on)?.name) || ''; picked = false; } else { keep(); if (old.currentTime > 1) from = old.currentTime; }
+    media = to; tries = fixes = pausedAt = 0; wants = !held;
+    msg.replaceChildren();
+    el.classList.remove('bad');
+    // El iPhone solo deja arrancar el sonido estando afuera si viene de algo que ya sonaba: por eso el video se suelta después
+    await start();
+    if (media === to) empty(old);
+  }
+  const quit = (was) => (was && sound ? pass(sound) : rest());
   on(document, 'visibilitychange', () => {
-    if (!document.hidden) { backAt = Date.now(); if (asleep) { asleep = false; tries = 0; start(); } return; }
+    if (!document.hidden) {
+      backAt = Date.now();
+      if (media === sound) {
+        if (!item) { media = video; return; }
+        held = !o.live && pausedAt > 0; // lo pausó estando afuera: lo encuentra en pausa
+        pass(video);
+      } else if (asleep) { asleep = held = false; tries = 0; start(); }
+      return;
+    }
     if (outside()) return;
+    const was = going();
     // El iPhone en pantalla completa pasa solo el video a su ventanita al salir de la app, pero lo avisa un momento después
-    if (video.webkitDisplayingFullscreen) setTimeout(() => document.hidden && !outside() && rest(), 1200); else rest();
+    if (video.webkitDisplayingFullscreen) setTimeout(() => document.hidden && !outside() && quit(was), 1200); else quit(was);
   });
   on(window, 'pagehide', keep);
   on(window, 'online', () => { if (item && (el.classList.contains('bad') || tries)) open({ ...item, start: from }); });
   if (!o.live) on(document, 'keydown', (e) => { if (mini || e.target.matches('input,button,a')) return; if (e.key === 'ArrowLeft') seek(-10); if (e.key === 'ArrowRight') seek(10); });
   on(document, 'keydown', (e) => { if (e.key === ' ' && !mini && !e.target.matches('input,button,a')) { e.preventDefault(); toggle(); } });
-  if ('mediaSession' in navigator) for (const [name, fn] of [['play', resume], ['pause', () => video.pause()], ['nexttrack', o.onnext || null], ['previoustrack', o.onprev || null]]) try { navigator.mediaSession.setActionHandler(name, fn); } catch { /* sin soporte */ }
+  if ('mediaSession' in navigator) for (const [name, fn] of [['play', resume], ['pause', halt], ['nexttrack', o.onnext || null], ['previoustrack', o.onprev || null]]) try { navigator.mediaSession.setActionHandler(name, fn); } catch { /* sin soporte */ }
 
   return {
     open, small, change, regrade,

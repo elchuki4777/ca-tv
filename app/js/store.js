@@ -64,16 +64,10 @@ export const quality = () => read('quality', '');
 export const setQuality = (v) => write('quality', v);
 export const fit = () => read('fit', '');
 export const setFit = (v) => write('fit', v);
-
-// Multivista: los últimos canales que se vieron juntos, y si van todos del mismo tamaño
-export const multi = () => read('multi', []);
-export const setMulti = (ids) => write('multi', ids);
-export const multiEven = () => read('multiEven', false);
-export const setMultiEven = (v) => write('multiEven', v);
 /** Un aviso que solo hace falta ver la primera vez. */
 export function first(name) { const l = read('seen', []); if (l.includes(name)) return false; write('seen', [...l, name]); return true; }
 
 export async function clearAll() {
-  for (const k of ['session', 'favs', 'recents', 'watching', 'pos', 'voices', 'multi']) localStorage.removeItem(k);
+  for (const k of ['session', 'favs', 'recents', 'watching', 'pos', 'voices']) localStorage.removeItem(k);
   await wipe();
 }
