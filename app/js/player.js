@@ -11,7 +11,7 @@ import { describe, sharp } from './voices.js';
 const ua = navigator.userAgent;
 export const IOS = /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
 export const ANDROID = /Android/.test(ua);
-const APPLE = IOS || /^Apple/.test(navigator.vendor);
+export const APPLE = IOS || /^Apple/.test(navigator.vendor);
 const installed = navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
 const SYSTEM = `${IOS ? `iOS ${(/OS (\d+[_.]\d+)/.exec(ua) || /Version\/(\d+\.\d+)/.exec(ua) || [])[1]?.replace('_', '.') || '?'}` : ANDROID ? `Android ${(/Android (\d+)/.exec(ua) || [])[1] || '?'}` : 'PC'} · ${VERSION}`;
 
@@ -74,6 +74,7 @@ export function createPlayer(o) {
   let src = null, file = null, blend = null, trace = []; // la copia que suena; abierta por partes; y qué falló, para el aviso
   const bad = new Set(); // formas de tocarla que este equipo no pudo
   let asleep = false, picked = false, dragging = false, moved = 0, last = -1, steady = 0, pausedAt = 0, saved = 0;
+  let emptied = 0, backAt = 0; // cuándo se le quitó el video de adentro, y cuándo volvió la app a la pantalla
   let film = null, goal = 0, jumped = 0, stuck = 0; // las escenas de esta copia, a dónde va la barra, cuándo se brincó y cuántos segundos se ha trabado
   const off = new AbortController();
   const on = (target, names, fn) => names.split(' ').forEach((n) => target.addEventListener(n, fn, { signal: off.signal }));
@@ -88,14 +89,11 @@ export function createPlayer(o) {
   const audio = tool('language', t('language'), pickAudio, true), grade = tool('hd', t('quality'), pickGrade, true), fit = tool('fit', t('fill'), () => { store.setFit(filled ? 'whole' : 'fill'); size(); }, true);
   // Instalada en el iPhone ya llena la pantalla: ahí ese botón solo abriría el reproductor del iPhone, sin idiomas ni calidad
   const fs = o.live ? button(document.body.requestFullscreen ? 'pb' : 'pb upright', 'full', t('full'), full) : tool('full', t('full'), full, !document.body.requestFullscreen && (installed || !video.webkitEnterFullscreen));
-  const pip = button('pb', 'out', t('pip'), floating), air = button('pb', 'airplay', t('airplay'), () => video.webkitShowPlaybackTargetPicker());
-  // Con la app instalada en el iPhone, Safari dice que sí hay ventana flotante pero no la abre: solo esta pregunta no miente, y ya con el video cargado
-  const canFloat = () => { pip.hidden = !(video.webkitSupportsPresentationMode ? video.webkitSupportsPresentationMode('picture-in-picture') : document.pictureInPictureEnabled); };
-  canFloat();
+  const air = button('pb', 'airplay', t('airplay'), () => video.webkitShowPlaybackTargetPicker());
   air.hidden = true;
   const mute = h('a', { class: 'btn small nosound', hidden: true });
   const el = h('div', { class: `player ${o.live ? 'is-live' : 'is-vod'} on` }, video, h('div', { class: 'tap', onclick: tap, onpointerdown: hold, onpointermove: drag, onpointerup: drop, onpointercancel: drop, ontouchmove: tight }), spin, note,
-    h('div', { class: 'ptop' }, button('pb', 'arrow_back', t('back'), o.onback), h('div', { class: 'pname' }, title, sub), air, pip, button('pb', 'pip', t('mini'), o.onsmall)),
+    h('div', { class: 'ptop' }, button('pb', 'arrow_back', t('back'), o.onback), h('div', { class: 'pname' }, title, sub), air, button('pb', 'pip', t('mini'), shrink)),
     h('div', { class: 'pmid' }, o.live
       ? [button('pb', 'left', t('prev_ch'), o.onprev), play, button('pb', 'right', t('next_ch'), o.onnext)]
       : [ten('back10', -10), play, ten('fwd10', 10)]),
@@ -132,20 +130,23 @@ export function createPlayer(o) {
     show(5000);
   }
 
-  function stop() {
+  /** [again]: enseguida se abre otra vez. En la ventana flotante no se deja vacío ni un momento, porque el celular la cerraría. */
+  function stop(again) {
+    const keepOpen = again && !hls && !blend && inWindow();
     turn++;
+    emptied = Date.now();
     clearTimeout(timer);
     hls?.destroy();
     hls = null;
     blend?.stop();
     blend = null;
     file?.rest();
-    if (video.hasAttribute('src')) { video.removeAttribute('src'); video.load(); } // corta la conexión: la cuenta tiene un límite
+    if (video.hasAttribute('src') && !keepOpen) { video.removeAttribute('src'); video.load(); } // corta la conexión: la cuenta tiene un límite
   }
   const close = () => { file?.rest(); file = null; };
 
   function start() {
-    stop();
+    stop(true);
     busy(true, tries ? t('reconnecting') : '');
     last = -1; moved = jumped = Date.now(); steady = 0;
     return o.live ? startLive(turn) : startMovie(turn);
@@ -262,7 +263,7 @@ export function createPlayer(o) {
   }
 
   // ---------- Eventos del video ----------
-  on(video, 'loadedmetadata', () => { if (!o.live && !blend && from > 0) video.currentTime = from; aim(); canFloat(); });
+  on(video, 'loadedmetadata', () => { if (!o.live && !blend && from > 0) video.currentTime = from; aim(); });
   on(video, 'loadedmetadata resize', () => {
     if (!video.videoWidth) return;
     el.style.setProperty('--ar', video.videoWidth / video.videoHeight);
@@ -271,7 +272,7 @@ export function createPlayer(o) {
     if (src?.file.info && !sharp(src.file.info.size)) { src.file.info.size = [video.videoWidth, video.videoHeight]; item.voices.changed(); }
   });
   on(window, 'resize', size);
-  on(video, 'playing', () => { busy(false); canFloat(); o.live ? tracks() : aim(); show(); });
+  on(video, 'playing', () => { busy(false); o.live ? tracks() : aim(); show(); });
   on(video, 'waiting seeking', () => video.hasAttribute('src') && !video.paused && busy(true));
   on(video, 'seeked canplay', () => video.paused && busy(false, note.textContent));
   on(video, 'play pause', () => {
@@ -293,7 +294,13 @@ export function createPlayer(o) {
     if (!o.live && !dragging) paint(video.currentTime);
     if (Math.abs(video.currentTime - saved) > 5) keep();
   });
-  on(video, 'enterpictureinpicture leavepictureinpicture webkitpresentationmodechanged', () => el.classList.toggle('floating', !!inWindow()));
+  on(video, 'enterpictureinpicture leavepictureinpicture webkitpresentationmodechanged', () => {
+    const was = el.classList.contains('floating'), now = !!inWindow();
+    el.classList.toggle('floating', now);
+    if (!was || now || !mini) return;
+    // Se cerró porque la app volvió a abrir el video (un corte), no porque la persona quisiera
+    if (Date.now() - emptied < 2500) { if (document.hidden) rest(); } else setTimeout(landed, 400);
+  });
   on(video, 'webkitplaybacktargetavailabilitychanged', (e) => { air.hidden = e.availability !== 'available'; });
 
   if (video.audioTracks?.addEventListener) for (const n of ['addtrack', 'change']) video.audioTracks.addEventListener(n, () => item && !video.paused && (o.live ? tracks() : aim()), { signal: off.signal }); // Safari los avisa después de empezar
@@ -460,14 +467,26 @@ export function createPlayer(o) {
     fs.firstChild.replaceWith(icon(document.fullscreenElement ? 'small' : 'full'));
     if (!document.fullscreenElement) try { screen.orientation?.unlock?.(); } catch { /* sin soporte */ }
   });
-  async function floating() {
-    try {
-      if (document.pictureInPictureElement) await document.exitPictureInPicture();
-      else if (video.requestPictureInPicture) await video.requestPictureInPicture();
-      else video.webkitSetPresentationMode('picture-in-picture');
-    } catch { /* aún no carga el video */ }
-  }
   const inWindow = () => document.pictureInPictureElement || video.webkitPresentationMode === 'picture-in-picture';
+  // Con la app instalada en el iPhone, Safari dice que sí hay ventana flotante pero no la abre: solo esta pregunta no miente, y ya con el video cargado
+  const floats = () => (video.webkitSupportsPresentationMode ? video.webkitSupportsPresentationMode('picture-in-picture') : !!document.pictureInPictureEnabled);
+  /** Chiquito: en la ventana flotante del celular, que sigue aunque se salga de la app. Si no tiene, en el cuadrito de aquí. */
+  async function shrink() {
+    if (floats() && !inWindow() && !el.classList.contains('bad')) {
+      const asked = (async () => (video.requestPictureInPicture ? video.requestPictureInPicture() : video.webkitSetPresentationMode('picture-in-picture')))();
+      await Promise.race([asked.catch(() => {}), new Promise((ok) => setTimeout(ok, 1500))]); // si todavía no carga el video, queda el cuadrito
+    }
+    o.onsmall(!floats());
+  }
+  /** Se cerró la ventana flotante. Su X y su botón de agrandar avisan igual: lo que los separa es si la app volvió a la pantalla. */
+  function landed(tries = 4) {
+    if (!mini || inWindow()) return;
+    if (document.hidden) { if (tries) setTimeout(() => landed(tries - 1), 250); else o.onclose(); return; } // la cerró estando afuera
+    if (Date.now() - backAt < 4000) { o.onbig(); return go(); } // vino a verlo en grande
+    // Estaba en la app: queda el cuadrito de aquí en pausa, por si lo quería agrandar. Si no lo toca, se quita solo
+    video.pause();
+    setTimeout(() => mini && video.paused && !inWindow() && o.onclose(), 8000);
+  }
   const outside = () => inWindow() || video.webkitCurrentPlaybackTargetIsWireless;
 
   // ---------- El cuadrito ----------
@@ -488,8 +507,10 @@ export function createPlayer(o) {
     el.classList.toggle('mini', yes);
     document.documentElement.classList.toggle('con-mini', yes);
     size();
-    if (item && !whole) fly(was);
-    if (!yes) show();
+    if (item && !whole && !inWindow()) fly(was);
+    if (yes) return;
+    if (document.pictureInPictureElement) document.exitPictureInPicture().catch(() => {}); else if (inWindow()) video.webkitSetPresentationMode('inline');
+    show();
   }
   /** Al soltarlo queda pegado al lado más cercano, a la altura donde se dejó; ahí sale también la próxima vez. */
   function place(was) {
@@ -523,20 +544,23 @@ export function createPlayer(o) {
     const x = e.clientX - grab.x, y = e.clientY - grab.y, was = el.getBoundingClientRect();
     grab = null;
     if (!slid) return;
-    if (!mini && e.type === 'pointerup' && y > 90 && y > 2 * Math.abs(x)) return o.onsmall();
+    if (!mini && e.type === 'pointerup' && y > 90 && y > 2 * Math.abs(x)) return shrink();
     el.style.translate = '';
     if (mini) place(was);
     fly(was);
   }
 
   // Al salir de la app se suelta el canal: si no, la cuenta sigue contando un equipo conectado
+  function rest() {
+    keep();
+    if (!o.live) return video.pause();
+    if (item && !el.classList.contains('bad')) { asleep = true; stop(); }
+  }
   on(document, 'visibilitychange', () => {
-    if (document.hidden) {
-      if (outside()) return;
-      keep();
-      if (!o.live) return video.pause();
-      if (item && !el.classList.contains('bad')) { asleep = true; stop(); }
-    } else if (asleep) { asleep = false; tries = 0; start(); }
+    if (!document.hidden) { backAt = Date.now(); if (asleep) { asleep = false; tries = 0; start(); } return; }
+    if (outside()) return;
+    // El iPhone en pantalla completa pasa solo el video a su ventanita al salir de la app, pero lo avisa un momento después
+    if (video.webkitDisplayingFullscreen) setTimeout(() => document.hidden && !outside() && rest(), 1200); else rest();
   });
   on(window, 'pagehide', keep);
   on(window, 'online', () => { if (item && (el.classList.contains('bad') || tries)) open({ ...item, start: from }); });
