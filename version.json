@@ -1,7 +1,7 @@
 {
-    "versionCode": 19,
-    "versionName": "1.5.5",
-    "apkUrl": "https://github.com/elchuki4777/ca-tv/releases/download/v1.5.5/CA-TV-v1.5.5.apk",
-    "notes": "Nueva Multivista: mira hasta 4 canales en vivo a la vez, uno grande y los demás a un lado. Con las flechas escoges cuál se oye, y con OK lo pones en grande. Cada canal cuenta como un equipo conectado en tu cuenta.",
-    "notesEn": "New Multiview: watch up to 4 live channels at once, one large and the others on the side. Use the arrows to choose which one you hear, and OK to make it large. Each channel counts as one connected device on your account."
+    "versionCode": 20,
+    "versionName": "1.5.6",
+    "apkUrl": "https://github.com/elchuki4777/ca-tv/releases/download/v1.5.6/CA-TV-v1.5.6.apk",
+    "notes": "Se quitó la Multivista. Todo lo demás sigue igual.",
+    "notesEn": "Multiview was removed. Everything else stays the same."
 }
