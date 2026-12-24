@@ -1,7 +1,7 @@
 {
-    "versionCode": 21,
-    "versionName": "1.5.7",
-    "apkUrl": "https://github.com/elchuki4777/ca-tv/releases/download/v1.5.7/CA-TV-v1.5.7.apk",
-    "notes": "Husky TV se vistió de Navidad: cae nieve y se junta en las categorías. El husky trae gorro, parpadea y le brillan los ojos. ¡Felices fiestas!",
-    "notesEn": "Husky TV is dressed up for Christmas: snow falls and piles up on the categories. The husky wears a Santa hat, blinks, and its eyes glow. Happy Holidays!"
+    "versionCode": 22,
+    "versionName": "1.5.8",
+    "apkUrl": "https://github.com/elchuki4777/ca-tv/releases/download/v1.5.8/CA-TV-v1.5.8.apk",
+    "notes": "Aviso en Inicio cuando tu cuenta está por vencer: dice cuántos días te quedan. El último día dice la hora. Al renovar se quita solo.",
+    "notesEn": "Home now tells you when your account is about to expire and how many days are left. On the last day it shows the time. It goes away once you renew."
 }
