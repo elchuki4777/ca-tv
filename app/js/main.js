@@ -8,6 +8,7 @@ import * as english from './english.js';
 import { h, button, rich, picture, lazy, toast, sheet, picker, loading, empty, problem, bones, clock } from './ui.js';
 import { createPlayer, voiceSheet, IOS, ANDROID } from './player.js';
 import { voices, forget, reading, QUALITIES } from './voices.js';
+import { navidad } from './navidad.js';
 
 const root = document.getElementById('app');
 const whatsapp = (text) => `https://wa.me/${WHATSAPP}?text=${encodeURIComponent(text)}`;
@@ -565,6 +566,7 @@ function render(fresh = true) {
   if (again) page.show?.();
   document.title = `${page.title} · Husky TV`;
   document.body.className = page.bare ? 'bare' : page.full ? `full ${page.dark ? 'dark' : ''}` : page.over ? 'over' : '';
+  navidad(page);
   tabs.hidden = !!(page.bare || page.full);
   if (!tabs.hidden) drawTabs(page.tab || (page.title === t('home') ? 'home' : ''));
   scrollTo(0, again ? page.y : 0);

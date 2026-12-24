@@ -1,0 +1,35 @@
+/* Decoración de Navidad. Solo se usa con la clase "navidad", que pone js/navidad.js. */
+#nieve { position: fixed; top: 0; left: 0; z-index: -1; width: 100%; height: 100vh; pointer-events: none }
+.navidad body:not(.full) { background: none } /* el color de fondo queda en html, detrás de la nieve */
+.navidad-pieza { pointer-events: none; user-select: none; -webkit-user-select: none }
+.navidad .hero { height: calc(var(--arriba) + 226px); overflow: hidden; background: radial-gradient(95% 80% at 68% 58%, #6b0a0a8c, transparent 70%) }
+.navidad .hero > :not(.navidad-husky) { position: relative; z-index: 1 }
+.navidad .hero .logo { width: min(46vw, 186px) }
+.navidad-husky { position: absolute; right: 14px; bottom: 4px; width: min(50vw, 225px); height: auto }
+.navidad .hero > .navidad-letras { position: absolute; left: 10px; top: calc(var(--arriba) + 24px); width: min(48vw, 200px); height: auto; rotate: -4deg }
+
+/* Inicio: los copos caen por delante de las fotos de las categorías, y detrás de sus iconos, sus letras y todo lo demás */
+#nieve.delante { z-index: 1 }
+.navidad .home > :not(.tiles) { position: relative; z-index: 2 }
+.navidad .tile { isolation: auto; overflow: visible }
+.navidad .tile::before { z-index: 0; border-radius: inherit }
+.navidad .tile > * { position: relative; z-index: 2 }
+.navidad .tile:active, .navidad .tile:hover { filter: none }
+.navidad .tile:active::before { background: linear-gradient(#ffffff2e, #07060699) }
+/* Nieve amontonada en la orilla de arriba. El dibujo es para una tarjeta de 180 de ancho y sobra 5 a los lados y 11 arriba */
+.navidad .tile::after { content: ""; position: absolute; z-index: 2; top: 0; left: -2.78%; right: -2.78%; margin-top: -6.11%; aspect-ratio: 190 / 44; background: url(img/navidad-nieve-1.webp) 0 0 / 100% 100%; pointer-events: none }
+.navidad .tile.w2::after { left: -1.4%; right: -1.4%; margin-top: -3.07%; aspect-ratio: 368 / 44; background-image: url(img/navidad-nieve-ancha.webp) }
+.navidad .tile:nth-child(3)::after { background-image: url(img/navidad-nieve-2.webp) }
+.navidad .tile:nth-child(4)::after { background-image: url(img/navidad-nieve-3.webp) }
+.navidad .tile:nth-child(5)::after { background-image: url(img/navidad-nieve-4.webp) }
+.navidad .tile:nth-child(6)::after { background-image: url(img/navidad-nieve-5.webp) }
+.navidad .tile:nth-child(7)::after { background-image: url(img/navidad-nieve-2.webp); transform: scaleX(-1) }
+.navidad .tile:nth-child(8)::after { transform: scaleX(-1) }
+.navidad .tile:nth-child(9)::after { background-image: url(img/navidad-nieve-3.webp); transform: scaleX(-1) }
+
+@media (min-width: 700px) {
+  .navidad .hero { height: 300px } .navidad .hero .logo { width: 250px } .navidad-husky { right: 62px; width: 324px } .navidad .hero > .navidad-letras { left: 24px; top: 30px; width: 330px }
+}
+@media (orientation: landscape) and (max-height: 540px) {
+  .navidad .hero { height: 170px } .navidad .hero .logo { width: 220px } .navidad-husky { width: 186px; right: 74px } .navidad .hero > .navidad-letras { left: 34%; top: 40px; width: 220px }
+}
