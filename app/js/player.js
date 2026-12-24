@@ -6,7 +6,7 @@ import { h, button, script, sheet, clock, toast } from './ui.js';
 import * as store from './store.js';
 import { openFile } from './audios.js';
 import { scenes } from './scenes.js';
-import { describe, sharp } from './voices.js';
+import { describe, sharp, QUALITIES } from './voices.js';
 
 const ua = navigator.userAgent;
 export const IOS = /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
@@ -42,6 +42,7 @@ export function voiceSheet(voices, onpick = () => {}) {
   draw();
   voices.again();
   voices.scan();
+  return d;
 }
 
 /** Calidades de una película. [now]: la que se está viendo. Lo que se escoge vale también para las demás. */
@@ -50,16 +51,22 @@ export function qualitySheet(voices, now, onpick = () => {}) {
   const draw = () => {
     if (!d.isConnected) return off();
     const all = voices.qualities, want = store.quality(), playing = now(), on = want && (playing || want);
-    const row = (key, name, text) => h('button', { type: 'button', class: 'opt', 'aria-pressed': String(key === on), onclick: () => { d.close(); voices.prefer(key); onpick(); } }, h('span', { class: 'opt-n' }, name, h('small', null, text)), icon('check', 'tick'));
-    list.replaceChildren(...(all.length ? [row('', t('q_auto'), !want && playing ? t('q_now', playing) : t('q_best')), ...all.map((q) => row(q, q, t(`q_${q}`)))] : []),
+    const others = all.length ? voices.elsewhere : [];
+    const row = (key, name, text, voice) => h('button', { type: 'button', class: 'opt', 'aria-pressed': String(key === on && !voice), onclick: () => { d.close(); if (voice) voices.pick(voice); voices.prefer(key); onpick(); } }, h('span', { class: 'opt-n' }, name, h('small', null, text)), icon('check', 'tick'));
+    list.replaceChildren(...(all.length ? [row('', t('q_auto'), !want && playing ? t('q_now', playing) : t('q_best')), ...QUALITIES.flatMap((q) => { const o = others.find((x) => x.q === q); return all.includes(q) ? [row(q, q, t(`q_${q}`))] : o ? [row(q, q, t('q_in', o.name), o.key)] : []; })] : []),
       ...(voices.busy ? [h('p', { class: 'opt wait', role: 'status' }, h('span', { class: 'ring small' }), t('more_q'))] : []));
-    foot.textContent = voices.busy ? '' : !all.length ? t('q_none') : all.length === 1 ? t('q_one', all[0]) : t('q_all');
+    foot.textContent = voices.busy ? '' : !all.length ? t('q_none') : voices.unread ? t('q_left') : all.length + others.length === 1 ? t('q_one', all[0]) : t('q_all');
   };
   const off = voices.watch(draw);
   draw();
   voices.again();
   voices.scan();
+  return d;
 }
+
+// La cuenta deja una sola conexión, y el celular abre otra por su cuenta al adelantar o cambiar de copia: si el servidor se la
+// niega, de ahí en adelante las películas se tocan por partes, que solo usan una
+let alone = false;
 
 const vlcLink = (url) => (ANDROID
   ? `intent://${url.replace(/^https?:\/\//, '')}#Intent;scheme=${url.split(':')[0]};package=org.videolan.vlc;type=video/*;end`
@@ -79,7 +86,7 @@ export function createPlayer(o) {
   let emptied = 0, backAt = 0; // cuándo se le quitó el video de adentro, y cuándo volvió la app a la pantalla
   let media = sound && document.hidden ? sound : video; // lo que está sonando: el video o, fuera de la app en el iPhone, solo su sonido
   let wants = false, held = false, chosen = ''; // va andando; lo pausó la persona, así que no arranca solo; el audio del canal que se venía oyendo
-  let film = null, goal = 0, jumped = 0, stuck = 0; // las escenas de esta copia, a dónde va la barra, cuándo se brincó y cuántos segundos se ha trabado
+  let film = null, goal = 0, jumped = 0, stuck = 0, grown = 0, had = 0; // cuándo llegó algo más de película, y cuánto había; las escenas de esta copia, a dónde va la barra, cuándo se brincó y cuántos segundos se ha trabado
   const off = new AbortController();
   const on = (target, names, fn) => names.split(' ').forEach((n) => target.addEventListener(n, fn, { signal: off.signal }));
   /** Avisos de lo que está sonando; los del otro no cuentan. */
@@ -142,6 +149,8 @@ export function createPlayer(o) {
   function stop(again) {
     const keepOpen = again && !hls && ((!blend && inWindow()) || media === sound);
     turn++;
+    clearTimeout(soon);
+    goto = null;
     emptied = Date.now();
     clearTimeout(timer);
     hls?.destroy();
@@ -169,7 +178,7 @@ export function createPlayer(o) {
     clearTimeout(looking);
     if (mine !== turn) return;
     v.pause(); // la conexión es para la película
-    const next = v.source(bad), again = next && file && src?.file === next.file;
+    const next = v.source(bad, alone), again = next && file && src?.file === next.file;
     if (!next) return give('format');
     src = next;
     if (film && film.url !== src.file.url) { film.close(); film = null; }
@@ -229,10 +238,16 @@ export function createPlayer(o) {
     if (media.currentTime > 1) from = media.currentTime;
     const why = error?.message || (media.error ? `error ${media.error.code}` : '');
     busy(true, tries ? t('reconnecting') : '');
-    const status = await check(now.file.url);
+    if (error?.cut) return lost(0); // se fue el internet: la copia no tiene la culpa
+    const status = error?.status || (await check(now.file.url));
     if (mine !== turn) return;
     trace.push([info?.box || now.file.ext, info?.video, info?.tracks[now.index]?.codec, now.how, why.replace(/https?:\S+/g, '').slice(0, 60), status].filter((x) => x || x === 0).join(' '));
     if (status === 404) { now.file.info = { gone: true, tracks: [] }; item.voices.changed(); return start(); }
+    if (status === 401 || status === 403) {
+      if (error?.status) return explain(status); // por partes ya se insistió varias veces
+      const other = !alone && item.voices.source(bad, true);
+      if (other && split(other)) { alone = true; timer = setTimeout(start, 500); return; }
+    }
     if (status < 200 || status > 299) return lost(status);
     bad.add(now.id);
     start();
@@ -283,7 +298,8 @@ export function createPlayer(o) {
   on(window, 'resize', size);
   hear('playing', () => { busy(false); o.live ? tracks() : aim(); show(); });
   hear('waiting seeking', () => media.hasAttribute('src') && !media.paused && busy(true));
-  hear('seeked canplay', () => media.paused && busy(false, note.textContent));
+  // Si la parte ya estaba bajada, el iPhone no avisa que siguió ("playing"): basta con que ya tenga con qué seguir
+  hear('seeked canplay', () => (media.paused ? busy(false, note.textContent) : !media.seeking && media.readyState > 2 && busy(false)));
   hear('play pause', () => {
     for (const b of [play, play2]) { b.replaceChildren(icon(media.paused ? 'play_arrow' : 'pause')); b.title = t(media.paused ? 'play' : 'pause'); b.setAttribute('aria-label', b.title); }
     wants = !media.paused;
@@ -301,8 +317,12 @@ export function createPlayer(o) {
     check(item.url).then((s) => mine === turn && lost(s > 299 ? s : 0));
   });
   hear('timeupdate', () => {
-    if (media.currentTime !== last) { last = media.currentTime; moved = Date.now(); }
-    if (!o.live && !dragging) paint(media.currentTime);
+    if (media.currentTime !== last) {
+      const step = media.currentTime - last;
+      if (last >= 0 && step > 0 && step < 2 && !media.seeking && !media.paused && el.classList.contains('busy')) busy(false); // va andando: el círculo sobra
+      last = media.currentTime; moved = Date.now();
+    }
+    if (!o.live && !dragging && goto == null) paint(media.currentTime);
     if (Math.abs(media.currentTime - saved) > 5) keep();
   });
   on(video, 'enterpictureinpicture leavepictureinpicture webkitpresentationmodechanged', () => {
@@ -317,7 +337,10 @@ export function createPlayer(o) {
   for (const m of [video, sound]) if (m && m.audioTracks?.addEventListener) on(m.audioTracks, 'addtrack change', () => m === media && item && !m.paused && (o.live ? tracks() : aim())); // Safari los avisa después de empezar
   const watch = setInterval(() => {
     if (!item || asleep || media.paused || el.classList.contains('bad') || !media.hasAttribute('src')) return;
-    const still = Date.now() - moved;
+    const still = Date.now() - moved, got = ahead();
+    if (got > had + 0.05 || still < 2000) grown = Date.now();
+    had = got;
+    const quiet = blend ? file?.quiet ?? 0 : Date.now() - grown; // cuánto lleva el servidor sin mandar nada
     if (still < 2000) {
       if (o.live && !picked && steady > 1) tracks();
       if (++steady === 20) tries = fixes = 0; // ya va bien: los próximos cortes empiezan de cero
@@ -332,7 +355,7 @@ export function createPlayer(o) {
         mute.href = vlcLink(o.live ? item.url : src.file.url);
         mute.hidden = false;
       }
-    } else if (still > (o.live ? 12000 : 25000)) { moved = Date.now(); lost(0); }
+    } else if (still > (o.live ? 12000 : quiet > 12000 ? 12000 : blend ? 60000 : 25000)) { moved = Date.now(); lost(0); }
     // Se traba a cada rato y no es por haber brincado a otra parte: el internet no alcanza para esta calidad
     else if (!o.live && steady > 3 && Date.now() - jumped > 10000 && ++stuck > 11) {
       stuck = 0;
@@ -352,13 +375,20 @@ export function createPlayer(o) {
     saved = media.currentTime;
     o.ontime?.(media.currentTime, media.duration);
   }
+  // Varios toques seguidos de +10: el primero brinca, y los demás se juntan en un solo brinco para no pedirle de más al servidor
+  let goto = null, soon = 0;
   function seek(by) {
     if (!isFinite(video.duration)) return;
-    jump(video.currentTime + by);
+    const to = Math.min(video.duration - 1, Math.max(0, (goto ?? video.currentTime) + by));
+    clearTimeout(soon);
+    if (goto == null && Date.now() - jumped > 700) jump(to);
+    else { goto = to; paint(to); soon = setTimeout(() => jump(to), 350); }
     show();
   }
   function jump(to) {
-    jumped = Date.now();
+    clearTimeout(soon);
+    goto = null;
+    jumped = grown = Date.now();
     video.currentTime = Math.min(video.duration - 1, Math.max(0, to));
     paint(video.currentTime);
   }
@@ -430,7 +460,7 @@ export function createPlayer(o) {
     trace = [];
     tries = 0;
     held = false;
-    const next = item.voices.source(bad);
+    const next = item.voices.source(bad, alone);
     if (next && src && next.file === src.file && !el.classList.contains('bad')) {
       if (next.index === src.index) return;
       if (blend && split(next)) { blend.pick(next.index); src = next; return; }
@@ -465,9 +495,34 @@ export function createPlayer(o) {
   }
   /** La calidad de lo que se está viendo. */
   const gradeNow = () => sharp(src?.file.info?.size) || src?.q || '';
-  function pickGrade() { qualitySheet(item.voices, gradeNow, change); }
+  function pickGrade() { lend(qualitySheet(item.voices, gradeNow, change)); }
+  /**
+   * Con la lista [d] abierta se leen las copias que falten. Si la cuenta solo deja una conexión, la película se la presta
+   * un momento; si no, diría que solo hay una calidad. Al terminar sigue en el mismo segundo.
+   */
+  function lend(d) {
+    const v = item.voices, parts = blend && file;
+    let mine = 0, limit = 0;
+    const back = () => {
+      if (!mine) return;
+      const same = mine === turn;
+      mine = 0;
+      clearTimeout(limit);
+      if (parts) return parts.lend(false);
+      if (same) start();
+    };
+    const off = v.watch(() => {
+      if (!v.busy) { back(); if (!d.open) off(); return; }
+      if (mine || !v.refused || !d.open || el.classList.contains('bad')) return;
+      if (parts) parts.lend(true);
+      else { if (media.currentTime > 1) from = media.currentTime; stop(); busy(true); }
+      mine = turn;
+      limit = setTimeout(() => { v.pause(); back(); }, 12000);
+    });
+    d.addEventListener('close', () => { off(); if (mine) v.pause(); back(); });
+  }
   function pickAudio() {
-    if (!o.live) return voiceSheet(item.voices, change);
+    if (!o.live) return lend(voiceSheet(item.voices, change));
     const d = sheet(t('language'), h('div', { class: 'opts' }, describe(list()).map((x) => h('button', { type: 'button', class: 'opt', 'aria-pressed': String(x.on), onclick: () => { d.close(); picked = true; if (!x.on) x.pick(); } }, h('span', { class: 'opt-n' }, x.name), icon('check', 'tick')))));
   }
   async function full() {

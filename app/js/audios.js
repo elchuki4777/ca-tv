@@ -5,11 +5,11 @@
  */
 import { MEDIA_URL, MEDIA_HASH, DOLBY_URL, DOLBY_HASH } from './config.js';
 import { script } from './ui.js';
+import { stream } from './stream.js';
 
 const Source = window.ManagedMediaSource || window.MediaSource; // el iPhone tiene el suyo (iOS 17.1 en adelante)
 const AHEAD = 30, BEHIND = 20;
 export const canMix = !!Source;
-const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const mime = (kind, codec) => `${kind}/mp4; codecs="${codec}"`;
 const plays = (kind, codec) => !!codec && !!Source && Source.isTypeSupported(mime(kind, codec));
 /** Sonido que el navegador no abre, pero que aquí se puede convertir a Opus. */
@@ -78,33 +78,17 @@ function mp4Names() {
 export async function openFile(url, limit = 7000) {
   const M = await script(MEDIA_URL, MEDIA_HASH, 'Mediabunny');
   const mp4 = mp4Names();
-  const listen = async (u, init) => {
-    const headers = new Headers(init?.headers), range = headers.get('range') || '';
-    // Desde el principio se pide completo, sin "Range": hay navegadores que con eso preguntan antes al servidor, y él dice que no
-    const whole = range === 'bytes=0-';
-    if (whole) headers.delete('range');
-    const r = await fetch(u, { ...init, headers });
-    if (!r.body || !r.ok) return r;
-    let at = r.status === 206 ? Number((/bytes=(\d+)/.exec(range) || [])[1] || 0) : 0;
-    const body = r.body.pipeThrough(new TransformStream({ transform(bytes, out) { mp4.feed(at, bytes); at += bytes.length; out.enqueue(bytes); } }));
-    const size = Number(r.headers.get('content-length')), out = new Headers(r.headers), asked = whole && r.status === 200 && size > 0;
-    if (asked) out.set('content-range', `bytes 0-${size - 1}/${size}`);
-    const copy = new Response(body, { status: asked ? 206 : r.status, statusText: r.statusText, headers: out });
-    Object.defineProperty(copy, 'url', { value: r.url });
-    return copy;
-  };
   let now = null;
   /** Abre el archivo; si ya estaba abierto, usa el mismo. */
   const get = () => (now ||= (async () => {
-    const input = new M.Input({
-      formats: [M.MP4, M.QTFF, M.MATROSKA, M.WEBM],
-      source: new M.UrlSource(url, { fetchFn: listen, requestInit: { credentials: 'omit', referrerPolicy: 'no-referrer' }, parallelism: 1, maxCacheSize: 48 << 20, getRetryDelay: (n) => (n < 4 ? n + 1 : null), handleUnhandledError() {} }),
-    });
+    const pipe = stream(url, (at, bytes) => mp4.feed(at, bytes));
+    const input = new M.Input({ formats: [M.MP4, M.QTFF, M.MATROSKA, M.WEBM], source: new M.CustomSource({ getSize: pipe.size, read: pipe.read, dispose: pipe.close, prefetchProfile: 'none', maxCacheSize: 8 << 20, handleUnhandledError() {} }) });
+    get.pipe = pipe;
     get.input = input;
     return { input, video: await input.getPrimaryVideoTrack(), audio: await input.getAudioTracks() };
   })());
   /** Suelta la conexión: la cuenta tiene un límite. Si hace falta, se vuelve a abrir sola. */
-  const rest = () => { get.input?.dispose(); get.input = now = null; };
+  const rest = () => { get.input?.dispose(); get.input = get.pipe = now = null; };
   let timer;
   try {
     const read = async () => {
@@ -112,7 +96,7 @@ export async function openFile(url, limit = 7000) {
       const tracks = await Promise.all(audio.map(async (a) => { const codec = await a.getCodecParameterString().catch(() => null); return { name: (await a.getName()) || mp4.names.get(a.id) || '', lang: await a.getLanguageCode(), codec, ok: plays('audio', codec) || converts(codec) }; }));
       // Por partes siempre sale como "hvc1", que es el único HEVC que abre el iPhone
       const codec = video && (await video.getCodecParameterString().catch(() => null))?.replace(/^hev1/, 'hvc1');
-      return { tracks, mixable: plays('video', codec), rest, mix: (el, index, start, onfail) => mix(M, get, codec, tracks, el, index, start, onfail) };
+      return { tracks, mixable: plays('video', codec), rest, get quiet() { return get.pipe?.quiet ?? 0; }, lend: (yes) => get.pipe?.lend(yes), mix: (el, index, start, onfail) => mix(M, get, codec, tracks, el, index, start, onfail) };
     };
     return await Promise.race([read(), new Promise((_, no) => { timer = setTimeout(() => no(new Error('tardó')), limit); })]);
   } catch (e) { rest(); throw e; } finally { clearTimeout(timer); }
@@ -157,7 +141,9 @@ function stereo(M, s, even) {
 function mix(M, get, videoCodec, tracks, el, index, start, onfail) {
   const off = new AbortController(), source = new Source(), url = URL.createObjectURL(source);
   const sound = (i) => (plays('audio', tracks[i].codec) ? tracks[i].codec : 'opus'); // cómo llega al reproductor
-  let dead = false, parts = [], audio = [];
+  let dead = false, parts = [], audio = [], naps = [];
+  /** Una espera que se corta si se brinca a otro lado. */
+  const nap = (ms) => new Promise((ok) => { const id = setTimeout(ok, ms); naps.push(() => { clearTimeout(id); ok(); }); if (naps.length > 50) naps = naps.slice(-20); });
   const broken = (e) => { if (!dead) { console.warn('audio', e); onfail(e); } };
   const has = (k, t) => { const b = k.buffer.buffered; for (let i = 0; i < b.length; i++) if (t >= b.start(i) - 0.1 && t < b.end(i) - 0.05) return b.end(i); return 0; };
 
@@ -168,16 +154,20 @@ function mix(M, get, videoCodec, tracks, el, index, start, onfail) {
     fn();
     await done;
   };
-  const append = async (k, data) => {
-    for (let tries = 0; !dead; tries++) {
-      const old = el.currentTime - BEHIND;
-      if (k.buffer.buffered.length && old - k.buffer.buffered.start(0) > 10) await change(k, () => k.buffer.remove(0, old));
+  /** Hasta dónde se puede borrar lo ya visto. El borrado llega hasta la siguiente imagen completa: tiene que ser una que ya pasó. */
+  const past = (k, keep) => (k.kind === 'audio' ? el.currentTime - keep : (k.keys.filter((t) => t < el.currentTime - keep).at(-1) ?? 0) - 0.01);
+  async function append(k, data, stop) {
+    for (let tries = 0; !stop(); tries++) {
+      const b = k.buffer.buffered, old = past(k, k.room ? 1 : BEHIND);
+      if (b.length && old - b.start(0) > (k.room ? 0.5 : 10)) { await change(k, () => k.buffer.remove(0, old)); if (stop()) return; }
       try { return await change(k, () => k.buffer.appendBuffer(data)); } catch (e) {
-        if (e.name !== 'QuotaExceededError' || tries > 40) throw e;
-        await wait(700); // memoria llena: se espera a que avance
+        if (e.name !== 'QuotaExceededError' || tries > 120) throw e;
+        // Se llenó la memoria del celular (pasa en 1080p y 4K): se borra lo ya visto y se guarda menos por adelantado
+        if (!k.room) { k.room = Math.max(5, (has(k, el.currentTime) - el.currentTime) * 0.7); continue; }
+        await nap(500);
       }
     }
-  };
+  }
 
   /** Los paquetes de una pista tal como vienen, desde [at]. */
   async function copied(k, at) {
@@ -186,7 +176,7 @@ function mix(M, get, videoCodec, tracks, el, index, start, onfail) {
     if (!first) return null;
     const lane = k.kind === 'video' ? new M.EncodedVideoPacketSource(codec) : new M.EncodedAudioPacketSource(codec);
     let meta = { decoderConfig: await k.track.getDecoderConfig() };
-    return { lane, items: sink.packets(first), put: async (p) => { await lane.add(p.timestamp < 0 ? p.clone({ timestamp: 0 }) : p, meta); meta = undefined; } };
+    return { lane, items: sink.packets(first), put: async (p) => { if (k.kind === 'video' && p.type === 'key') k.keys.push(p.timestamp); await lane.add(p.timestamp < 0 ? p.clone({ timestamp: 0 }) : p, meta); meta = undefined; } };
   }
   /** El sonido convertido a Opus de dos canales. */
   async function converted(k, at) {
@@ -206,14 +196,14 @@ function mix(M, get, videoCodec, tracks, el, index, start, onfail) {
     const out = new M.Output({ format, target: new M.NullTarget() });
     if (k.kind === 'video') out.addVideoTrack(lane); else out.addAudioTrack(lane);
     await out.start();
-    const flush = async () => { while (ready.length && !stop()) await append(k, await new Blob(ready.shift()).arrayBuffer()); };
+    const flush = async () => { while (ready.length && !stop()) await append(k, await new Blob(ready.shift()).arrayBuffer(), stop); };
     for await (const p of items) {
       if (stop() || (p.timestamp < 0 && k.kind === 'audio')) { p.close?.(); if (stop()) break; continue; }
       const now = p.timestamp;
       await put(p);
       if (!ready.length) continue;
       await flush();
-      while (!stop() && ((has(k, el.currentTime) || now) - el.currentTime > AHEAD || (source.streaming === false && has(k, el.currentTime) - el.currentTime > 8))) await wait(400);
+      while (!stop() && ((has(k, el.currentTime) || now) - el.currentTime > (k.room || AHEAD) || (source.streaming === false && has(k, el.currentTime) - el.currentTime > 8))) await nap(400);
     }
     if (stop()) return out.cancel().catch(() => {});
     await out.finalize();
@@ -222,9 +212,12 @@ function mix(M, get, videoCodec, tracks, el, index, start, onfail) {
     if (parts.every((x) => x.end) && source.readyState === 'open' && !parts.some((x) => x.buffer.updating)) source.endOfStream();
   }
 
+  /** Se va a otra parte: se suelta lo que se estaba bajando y esperando. */
+  function leap() { get.pipe?.leap(); for (const wake of naps.splice(0)) wake(); }
   function restart(k, at) {
     const mine = ++k.run, before = k.job;
     k.end = false;
+    k.keys = [];
     k.job = (async () => {
       await before;
       if (dead || k.run !== mine) return;
@@ -242,12 +235,12 @@ function mix(M, get, videoCodec, tracks, el, index, start, onfail) {
       const total = (await input.getDurationFromMetadata()) || (await input.computeDuration());
       if (dead || source.readyState !== 'open') return;
       source.duration = total;
-      const part = (kind, track, codec, recode = false) => ({ kind, track, recode, buffer: source.addSourceBuffer(mime(kind, codec)), run: 0, job: Promise.resolve(), end: false, next: '' });
+      const part = (kind, track, codec, recode = false) => ({ kind, track, recode, buffer: source.addSourceBuffer(mime(kind, codec)), run: 0, job: Promise.resolve(), end: false, next: '', keys: [], room: 0 }); // room: cuántos segundos caben por adelantado, si se llenó la memoria
       parts = [part('audio', audio[index], sound(index), sound(index) !== tracks[index].codec)];
       if (el.tagName === 'VIDEO') parts.unshift(part('video', video, videoCodec)); // en un <audio> solo va el sonido
       if (start > 0) el.currentTime = start;
       parts.forEach((k) => restart(k, start));
-      el.addEventListener('seeking', () => { const t = el.currentTime; if (!parts.every((k) => has(k, t))) parts.forEach((k) => restart(k, t)); }, { signal: off.signal });
+      el.addEventListener('seeking', () => { const t = el.currentTime; if (parts.every((k) => has(k, t))) return; leap(); parts.forEach((k) => restart(k, t)); }, { signal: off.signal });
     } catch (e) { broken(e); }
   }, { once: true });
   if (window.ManagedMediaSource) el.disableRemotePlayback = true; // el iPhone lo exige para este modo
@@ -265,6 +258,6 @@ function mix(M, get, videoCodec, tracks, el, index, start, onfail) {
       k.recode = sound(i) !== tracks[i].codec;
       restart(k, el.currentTime);
     },
-    stop() { dead = true; off.abort(); el.disableRemotePlayback = false; },
+    stop() { dead = true; leap(); off.abort(); el.disableRemotePlayback = false; },
   };
 }

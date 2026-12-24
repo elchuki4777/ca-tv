@@ -6,7 +6,7 @@ export const SERVERS = [
   'https://r3f2ss.cooteg.ch',
 ];
 
-export const VERSION = '1.0.9';
+export const VERSION = '1.0.10';
 export const PHONE = '+1 (619) 891-4607';
 export const WHATSAPP = '16198914607';
 

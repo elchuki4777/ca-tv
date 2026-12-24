@@ -63,11 +63,15 @@ async function firstOf(file, start, from, to, track) {
 /** [onimage]: se llama cada vez que llega una imagen nueva. */
 export function scenes(url, onimage) {
   const stop = new AbortController(), shots = []; // { at, el }: qué segundo es y su imagen
+  let trip = new AbortController(); // lo que se está leyendo ahora: se corta al soltar la barra
+  stop.signal.addEventListener('abort', () => trip.abort());
   let film = null, input = null, want = null, busy = false, fails = 0, nap = 0, asked = 0; // asked: cuándo se le pidió algo al servidor
 
+  let ready = false; // ya se tiene el índice del archivo
   const open = () => (film ||= (async () => {
+    ready = false;
     if (!('VideoDecoder' in window)) throw never('sin imágenes');
-    const M = await script(MEDIA_URL, MEDIA_HASH, 'Mediabunny'), file = reader(url, stop.signal), groups = [];
+    const M = await script(MEDIA_URL, MEDIA_HASH, 'Mediabunny'), file = reader(url, () => trip.signal), groups = [];
     let track = null;
     const read = async (from, to) => {
       const size = to - from;
@@ -81,13 +85,15 @@ export function scenes(url, onimage) {
       return typeof group === 'number' ? firstOf(file, group, from, to, track?.id) : (await file.at(from, size)).slice(0, size);
     };
     input?.dispose();
-    input = new M.Input({ formats: [M.MP4, M.QTFF, M.MATROSKA, M.WEBM], source: new M.CustomSource({ getSize: () => sizeOf(url, stop.signal), read, prefetchProfile: 'none', maxCacheSize: 24 << 20, handleUnhandledError() {} }) });
+    input = new M.Input({ formats: [M.MP4, M.QTFF, M.MATROSKA, M.WEBM], source: new M.CustomSource({ getSize: () => sizeOf(url, trip.signal), read, prefetchProfile: 'none', maxCacheSize: 24 << 20, handleUnhandledError() {} }) });
     track = await input.getPrimaryVideoTrack();
     const setup = await track.getDecoderConfig();
     if (!(await VideoDecoder.isConfigSupported(setup)).supported) throw never('sin imágenes');
+    ready = true;
     return { sink: new M.EncodedPacketSink(track), setup };
   })().catch((e) => { film = null; trouble(e); throw e; }));
   function trouble(e) {
+    if (/brinc|abort/i.test(`${e.name} ${e.message}`)) return; // se cortó a propósito
     fails = e.never ? 9 : fails + (e.status === 403 ? 2 : 1);
     if (e.status) nap = Date.now() + (e.status === 429 ? 15000 : 4000); // el servidor está ocupado, o no deja abrir otra conexión
   }
@@ -143,8 +149,8 @@ export function scenes(url, onimage) {
       for (const x of shots) if (!best || off(x) < off(best)) best = x;
       return best && { el: best.el, far: off(best) > 20 };
     },
-    /** Se soltó la barra: ya no hace falta pedir nada. */
-    rest() { want = null; },
+    /** Se soltó la barra: la conexión y el internet son para la película. */
+    rest() { want = null; if (busy || !ready) { trip.abort(); trip = new AbortController(); } },
     close() { want = null; stop.abort(); input?.dispose(); },
   };
 }

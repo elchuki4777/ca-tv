@@ -7,11 +7,11 @@ const HEAD = 96 << 10, PIECE = 12 << 10, TAIL = 1 << 10;
 const latin = new TextDecoder();
 const fourcc = (b, at) => String.fromCharCode(b[at], b[at + 1], b[at + 2], b[at + 3]);
 
-/** Lee pedazos del archivo. El servidor manda a otra dirección: desde el segundo pedazo se pide directo ahí. */
-export function reader(url, signal) {
+/** [cut]: con qué se corta, o quién lo dice en cada pedido. Lee pedazos del archivo. El servidor manda a otra dirección: desde el segundo pedazo se pide directo ahí. */
+export function reader(url, cut) {
   let direct = url, kept = null, trips = 0;
   const pull = async (from, size) => {
-    const r = await fetch(direct, { headers: { Range: `bytes=${from}-${from + size - 1}` }, signal, credentials: 'omit', referrerPolicy: 'no-referrer' });
+    const r = await fetch(direct, { headers: { Range: `bytes=${from}-${from + size - 1}` }, signal: typeof cut === 'function' ? cut() : cut, credentials: 'omit', referrerPolicy: 'no-referrer' });
     if (!r.ok) throw Object.assign(new Error(`servidor ${r.status}`), { status: r.status });
     trips++;
     direct = r.url || direct;

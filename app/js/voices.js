@@ -101,7 +101,7 @@ const COST = { direct: 0, parts: 1, recode: 1.6, tracks: 2, none: 100 };
  */
 export function voices(id, files) {
   const watchers = new Set(), all = [];
-  let running = false, stop = null, options = null, refused = 0;
+  let running = false, stop = null, options = null, refused = 0, vague = null; // vague: "Español" sin decir de dónde, cuando ya hay un latino
   let cap = '', made = ''; // cap: el internet no alcanzó, así que esta se queda en esa calidad; made: con cuál se hizo la lista
   const chosen = () => store.voice(id); // se lee cada vez: en una serie pudo escogerse en otro episodio
   const wanted = () => store.quality() || cap;
@@ -130,7 +130,8 @@ export function voices(id, files) {
     }
     const works = (o) => o && o.sources[0].how !== 'none';
     for (const o of by.values()) { o.sources.sort((a, b) => a.cost - b.cost); if (!works(o)) o.points -= 21; }
-    if (works(by.get('es-latin'))) by.delete('es'); // "Español" a secas ya no dice nada nuevo
+    vague = null;
+    if (works(by.get('es-latin')) && chosen() !== 'es') { vague = by.get('es') || null; by.delete('es'); } // "Español" a secas ya no dice nada nuevo
     return [...by.values()].sort((a, b) => b.points - a.points);
   }
   // Primero las que más seguro traen el idioma de la app, y las que se leen con un solo pedido
@@ -185,6 +186,15 @@ export function voices(id, files) {
     get busy() { return running; },
     /** Las calidades en que se puede ver el idioma escogido, la mejor primero. */
     get qualities() { const all = self.current?.sources.filter((s) => s.how !== 'none') || []; return QUALITIES.filter((q) => all.some((s) => s.q === q)); },
+    /** Las calidades que solo hay en otro idioma: { q, key, name }. */
+    get elsewhere() {
+      const here = self.qualities, rest = [...self.options, vague].filter((o) => o && o !== self.current);
+      return QUALITIES.flatMap((q) => { const o = !here.includes(q) && rest.find((x) => x.sources.some((s) => s.how !== 'none' && s.q === q)); return o ? [{ q, key: o.key, name: o.name }] : []; });
+    },
+    /** Quedaron copias que el servidor no dejó revisar. */
+    get unread() { return all.some((f) => !f.info); },
+    /** El servidor dice que no mientras se está viendo algo: la cuenta solo deja una conexión. */
+    get refused() { return running && refused > 0; },
     /** El internet no alcanza para [q]: se baja a la que sigue, solo en esta película. Devuelve cuál, o nada si no hay menos. */
     ease(q) {
       const less = QUALITIES.slice(QUALITIES.indexOf(q) + 1).find((x) => self.qualities.includes(x));
@@ -234,10 +244,11 @@ export function voices(id, files) {
         look();
       });
     },
-    /** La mejor forma de tocar el idioma escogido, sin las que ya fallaron. */
-    source(bad) {
+    /** La mejor forma de tocar el idioma escogido, sin las que ya fallaron. [one]: con una sola conexión, si se puede. */
+    source(bad, one) {
       const o = self.current, name = (s) => `${s.file.key}/${s.index}/${s.how}`;
-      const s = o?.sources.find((x) => x.how !== 'none' && !bad.has(name(x)));
+      const can = o?.sources.filter((x) => x.how !== 'none' && !bad.has(name(x))) || [], split = (x) => x.how === 'parts' || x.how === 'recode';
+      const s = (one && can.find((x) => x.file === can[0].file && x.index === can[0].index && split(x))) || can[0];
       if (s) return { ...s, id: name(s), voice: o };
       // De ninguna se sabe nada (el servidor no contestó): se toca la primera como venga
       const f = !o && next(all.filter((x) => !/avi|wmv|flv/i.test(x.ext) && !bad.has(`${x.key}/0/direct`)));

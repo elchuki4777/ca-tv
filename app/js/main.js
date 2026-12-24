@@ -1,5 +1,5 @@
 import { VERSION, PHONE, WHATSAPP } from './config.js';
-import { t, cat, lang, langChoice, setLang, countryName, flag } from './i18n.js';
+import { t, cat, lang, langChoice, setLang, countryName, flag, locale } from './i18n.js';
 import { icon } from './icons.js';
 import { inTheme, fold } from './classify.js';
 import * as api from './api.js';
@@ -137,9 +137,21 @@ const tile = (k, href, cls = '') => h('a', { class: `tile ${cls}`, href, style: 
 /** Lo empezado, sin repetir un título que se vio de dos copias distintas. */
 const started = (kind) => { const seen = new Set(); return store.watching(kind).filter((w) => { const k = api.familyNow(w.t.kind, w.t.id) || `${w.t.kind}:${w.t.id}`; return !seen.has(k) && seen.add(k); }); };
 
+/** Aviso de que la cuenta está por vencer: desde 7 días antes, y el último día con la hora. Los días se cuentan como en la TV. */
+function expiry() {
+  const exp = api.current()?.account?.exp, left = exp - Date.now(), days = Math.ceil(left / 864e5);
+  if (!exp || days > 7) return null;
+  const day = new Date(exp).toLocaleDateString(locale(), { day: 'numeric', month: 'long' }), hour = new Date(exp).toLocaleTimeString(locale(), { hour: 'numeric', minute: '2-digit' });
+  const [title, text] = left <= 0 ? [t('n_expired'), day] : days > 1 ? [t('n_days', days), t('n_on', day)]
+    : [t(new Date(exp).toDateString() === new Date().toDateString() ? 'n_today' : 'n_tomorrow'), hour];
+  return h('a', { class: 'expiry', href: '#/profile' }, icon('schedule'), h('span', null, h('b', null, title), h('small', null, text)), icon('right', 'dimmed'));
+}
+
 function home() {
-  const going = h('div'), chans = h('div');
+  const going = h('div'), chans = h('div'), due = h('div');
+  const warn = () => due.replaceChildren(...[expiry()].filter(Boolean));
   const show = () => {
+    warn();
     const w = started();
     going.replaceChildren(...(w.length ? [shelf(t('watching'), '', w.map((x) => {
       const p = store.progress(x.ep ? `e:${x.ep.id}` : `m:${x.t.id}`);
@@ -154,9 +166,9 @@ function home() {
     }).catch(fail);
   };
   show();
-  return { keep: true, show, title: t('home'), el: h('div', { class: 'home' },
+  return { keep: true, show, warn, title: t('home'), el: h('div', { class: 'home' },
     h('header', { class: 'hero' }, h('img', { class: 'logo', src: 'img/logo_husky_tv.webp', alt: 'Husky TV', width: 846, height: 231 }), link('ib', 'search', t('search'), '#/search/live')),
-    installBanner(), going, h('section', { class: 'tiles' }, tile('live_tv', '#/live', 'w2'), tile('movies', '#/movies'), tile('series', '#/series'), TILES.map((k) => tile(k, `#/live/${k}`, 'w1'))), chans) };
+    due, installBanner(), going, h('section', { class: 'tiles' }, tile('live_tv', '#/live', 'w2'), tile('movies', '#/movies'), tile('series', '#/series'), TILES.map((k) => tile(k, `#/live/${k}`, 'w1'))), chans) };
 }
 
 // ---------- El cuadrito: el video sigue a un lado mientras se busca otra cosa ----------
@@ -596,7 +608,7 @@ let checked = 0;
 async function recheck() {
   if (!api.current() || api.current().locked || Date.now() - checked < 30 * 60e3) return;
   checked = Date.now();
-  try { await api.recheck(); } catch (e) { fail(e); }
+  try { await api.recheck(); page.warn?.(); } catch (e) { fail(e); }
 }
 recheck();
 document.addEventListener('visibilitychange', () => !document.hidden && recheck());
