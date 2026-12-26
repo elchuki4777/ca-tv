@@ -6,7 +6,8 @@ import * as api from './api.js';
 import * as store from './store.js';
 import * as english from './english.js';
 import { h, button, rich, picture, lazy, toast, sheet, picker, loading, empty, problem, bones, clock } from './ui.js';
-import { createPlayer, voiceSheet, IOS, ANDROID } from './player.js';
+import { IOS, ANDROID, PC, wide, desk } from './device.js';
+import { createPlayer, voiceSheet } from './player.js';
 import { voices, forget, reading, QUALITIES } from './voices.js';
 import { navidad } from './navidad.js';
 
@@ -43,7 +44,7 @@ const step = (n, text, name, extra) => h('li', null, h('span', { class: 'num' },
 async function install() {
   if (askInstall && !IOS) { askInstall.prompt(); await askInstall.userChoice; askInstall = null; return; }
   const steps = IOS ? [step(1, t('i_ios1'), 'share', t('i_ios1b')), step(2, t('i_ios2'), 'plusbox'), step(3, t('i_ios3'), 'check')]
-    : ANDROID ? [step(1, t('i_and1'), 'dots'), step(2, t('i_and2'), 'plusbox'), step(3, t('i_and3'), 'check')] : null;
+    : ANDROID ? [step(1, t('i_and1'), 'dots'), step(2, t('i_and2'), 'plusbox'), step(3, t('i_and3'), 'check')] : PC ? [step(1, t('i_pc1'), 'dots'), step(2, t('i_pc2'), 'check')] : null;
   sheet(t('i_title'), h('p', { class: 'lead' }, t('i_text')), steps ? h('ol', { class: 'steps' }, steps) : h('p', { class: 'lead' }, t('i_pc')));
 }
 const installBanner = () => !standalone() && h('button', { type: 'button', class: 'install', onclick: install }, h('img', { src: 'img/icon-192.png', alt: '', width: 40, height: 40 }), h('span', null, t('i_banner')), h('b', null, t('i_short')));
@@ -59,7 +60,17 @@ function outside() {
 const topbar = (title, ...actions) => h('header', { class: 'top' }, h('h1', null, title), actions);
 const backbar = (title, ...actions) => h('header', { class: 'top slim' }, button('ib', 'arrow_back', t('back'), back), h('h1', null, title), actions);
 const link = (cls, name, label, href) => h('a', { class: cls, href, 'aria-label': label }, icon(name));
-const shelf = (title, href, ...items) => h('section', { class: 'shelf' }, h('div', { class: 'shelf-top' }, h('h2', null, title), href && h('a', { href }, t('see_all'), icon('right'))), h('div', { class: 'rail' }, items));
+/** Una fila que corre de lado. Con el ratón no se puede jalar: en la computadora lleva una flecha en cada orilla. */
+function strip(items) {
+  const line = h('div', { class: 'rail' }, items);
+  if (!PC) return line;
+  const turn = (d) => line.scrollBy({ left: d * line.clientWidth * 0.85, behavior: 'smooth' }), box = h('div', { class: 'rail-box' }, line, button('turn before', 'left', t('row_left'), () => turn(-1)), button('turn after', 'right', t('row_right'), () => turn(1)));
+  const edges = () => { box.classList.toggle('first', line.scrollLeft < 8); box.classList.toggle('last', line.scrollLeft + line.clientWidth > line.scrollWidth - 8); };
+  line.addEventListener('scroll', edges, { passive: true });
+  box.addEventListener('pointerenter', edges);
+  return box;
+}
+const shelf = (title, href, ...items) => h('section', { class: 'shelf' }, h('div', { class: 'shelf-top' }, h('h2', null, title), href && h('a', { href }, t('see_all'), icon('right'))), strip(items));
 const place = (c) => [c.p && flag(c.p), cat(c.c) === 'Sin categoría' ? t('other_cat') : cat(c.c)].filter(Boolean).join(' ');
 
 function star(id, cls = 'ib') {
@@ -196,49 +207,71 @@ function leave(me) {
 let queue = { title: '', items: [] }; // la lista de la que se viene, para cambiar de canal
 const setQueue = (title, items) => { queue = { title, items }; };
 
-function live(theme = '') {
-  let category = '', country = '';
-  const body = h('div'), chips = h('nav', { class: 'chips', 'aria-label': t('channels') }, ['', 'favorites', ...TILES.filter((x) => x !== 'favorites')].map((k) => h('a', { href: k ? `#/live/${k}` : '#/live', 'aria-current': k === theme ? 'page' : null, onclick: (e) => { e.preventDefault(); swap(k ? `#/live/${k}` : '#/live'); } }, k ? themeName(k) : t('all'))));
+const tune = { theme: '', category: '', country: '' }; // en la computadora, lo escogido en la lista: sigue así al regresar
+
+/** La lista de canales. [side]: va a un lado del video, en la computadora: { pick(canal), now() } */
+function live(theme = '', side = null) {
+  const f = side ? Object.assign(tune, theme === null ? {} : { theme, category: '', country: '' }) : { theme, category: '', country: '' };
+  const kinds = ['', 'favorites', ...TILES.filter((x) => x !== 'favorites')];
+  const body = h('div'), chips = h('nav', { class: 'chips', 'aria-label': t('channels') }, kinds.map((k) => h('a', { href: k ? `#/live/${k}` : '#/live', 'aria-current': k === f.theme ? 'page' : null, onclick: (e) => {
+    e.preventDefault();
+    if (!side) return swap(k ? `#/live/${k}` : '#/live');
+    Object.assign(f, { theme: k, category: '', country: '' });
+    [...chips.children].forEach((x, i) => (kinds[i] === k ? x.setAttribute('aria-current', 'page') : x.removeAttribute('aria-current')));
+    redraw();
+  } }, k ? themeName(k) : t('all'))));
   const filters = h('div', { class: 'filters' });
+  let typing = 0;
+  const needle = side && h('input', { type: 'search', placeholder: t('search_channel'), 'aria-label': t('search_channel'), autocomplete: 'off', spellcheck: 'false', oninput: () => { clearTimeout(typing); typing = setTimeout(redraw, 180); } });
+  const redraw = () => { if (side) body.closest('.lista')?.scrollTo(0, 0); else scrollTo(0, 0); fill(body, draw, []); };
   const draw = async () => {
     const all = await api.channels();
     const favs = store.favs();
-    const base = theme === 'favorites' ? favs.map((id) => all.find((c) => c.id === id)).filter(Boolean) : inTheme(theme, all);
+    const base = f.theme === 'favorites' ? favs.map((id) => all.find((c) => c.id === id)).filter(Boolean) : inTheme(f.theme, all);
     const count = (list, key) => { const m = new Map(); for (const c of list) if (c[key]) m.set(c[key], (m.get(c[key]) || 0) + 1); return m; };
-    const byCat = base.filter((c) => !country || c.p === country), byCountry = base.filter((c) => !category || c.c === category);
-    const items = byCat.filter((c) => !category || c.c === category);
+    const byCat = base.filter((c) => !f.country || c.p === f.country), byCountry = base.filter((c) => !f.category || c.c === f.category);
+    const words = needle ? fold(needle.value.trim()).split(/\s+/) : [], items = byCat.filter((c) => (!f.category || c.c === f.category) && words.every((w) => fold(c.n).includes(w)));
     const select = (label, value, text, options, pick) => h('button', { type: 'button', class: `select ${value ? 'on' : ''}`, onclick: () => picker(label, options(), value, pick) }, h('span', null, value ? text : label), icon('down'));
-    const redraw = () => { scrollTo(0, 0); fill(body, draw, []); };
     filters.replaceChildren(...(base.length > 15 ? [
-      select(t('category'), category, cat(category), () => [{ value: '', label: t('all_f') }, ...[...count(byCat, 'c')].map(([v, n]) => ({ value: v, label: cat(v), count: n }))], (v) => { category = v; redraw(); }),
-      select(t('country'), country, country && `${flag(country)} ${countryName(country)}`, () => [{ value: '', label: t('all') }, ...[...count(byCountry, 'p')].sort((a, b) => b[1] - a[1]).map(([v, n]) => ({ value: v, label: countryName(v), mark: flag(v), count: n }))], (v) => { country = v; redraw(); }),
+      select(t('category'), f.category, cat(f.category), () => [{ value: '', label: t('all_f') }, ...[...count(byCat, 'c')].map(([v, n]) => ({ value: v, label: cat(v), count: n }))], (v) => { f.category = v; redraw(); }),
+      select(t('country'), f.country, f.country && `${flag(f.country)} ${countryName(f.country)}`, () => [{ value: '', label: t('all') }, ...[...count(byCountry, 'p')].sort((a, b) => b[1] - a[1]).map(([v, n]) => ({ value: v, label: countryName(v), mark: flag(v), count: n }))], (v) => { f.country = v; redraw(); }),
     ] : []), h('small', null, t('n_channels', items.length.toLocaleString())));
-    if (!items.length) return empty(t(theme === 'favorites' ? 'no_favs' : 'no_channels'));
-    const name = category ? cat(category) : country ? countryName(country) : theme ? themeName(theme) : t('live_tv');
-    return lazy(h('div', { class: 'rows' }), items, (c) => row(c, () => setQueue(name, items)));
+    if (!items.length) return empty(needle?.value.trim() ? t('no_results', needle.value.trim()) : t(f.theme === 'favorites' ? 'no_favs' : 'no_channels'));
+    const name = f.category ? cat(f.category) : f.country ? countryName(f.country) : f.theme ? themeName(f.theme) : t('live_tv');
+    return lazy(h('div', { class: 'rows' }), items, (c) => {
+      if (!side) return row(c, () => setQueue(name, items));
+      const r = row(c, (e) => { e.preventDefault(); setQueue(name, items); side.pick(c); });
+      r.dataset.id = c.id;
+      r.classList.toggle('now', c.id === side.now());
+      return r;
+    });
   };
   fill(body, draw, [loading(t('loading_channels'))]);
   const drawn = () => store.favs().join();
   let was = drawn();
-  return { keep: true, tab: 'live', title: t('live_tv'), show: () => { if (theme === 'favorites' && was !== drawn()) { was = drawn(); fill(body, draw, []); } },
-    el: h('div', null, h('div', { class: 'stick' }, topbar(t('live_tv'), link('ib', 'search', t('search_channel'), '#/search/live')), chips), filters, body) };
+  return { keep: true, tab: 'live', title: t('live_tv'), show: () => { if (f.theme === 'favorites' && was !== drawn()) { was = drawn(); fill(body, draw, []); } },
+    el: h('div', null, h('div', { class: 'stick' }, topbar(t('live_tv'), !side && link('ib', 'search', t('search_channel'), '#/search/live')), needle && h('label', { class: 'find' }, icon('search'), needle), chips), filters, body) };
 }
 
-function channel(id) {
-  shut();
+/** Un canal. En la computadora también es la pantalla de TV en vivo ([id] vacío): la lista a un lado y el video al otro. */
+function channel(id, theme = null) {
+  const two = desk();
+  if (!two || id) shut();
   let now = null, items = [], timer = 0, gone = false;
-  const pane = h('div', { class: 'chan-info' }), more = h('div');
+  const pane = h('div', { class: 'chan-info' }), more = h('div', { class: two ? 'lista' : '' }), hole = h('div', { class: 'hole' });
   const move = (d) => { const i = items.findIndex((c) => c.id === now?.id); if (items.length > 1) select(items[(i + d + items.length) % items.length]); };
-  const me = { full: true, tab: 'live', title: t('live_tv'), hash: `#/channel/${id}`, show: () => now && guide(now, pane.querySelector('.epg')), hide: () => leave(me), close: () => { gone = true; clearTimeout(timer); player.destroy(); },
-    el: h('div', { class: 'watch' }, h('div', { class: 'hole' }), h('div', { class: 'below' }, pane, more)) };
-  const player = me.player = createPlayer({ live: true, onnext: () => move(1), onprev: () => move(-1), ...common(me) });
+  const me = { full: true, desk: two, tab: 'live', title: t('live_tv'), hash: `#/channel/${id}`, show: () => now && guide(now, pane.querySelector('.epg')), hide: () => leave(me), close: () => { gone = true; clearTimeout(timer); me.player?.destroy(); me.player = null; },
+    el: two ? h('div', { class: 'watch two' }, more, h('div', { class: 'screen' }, hole, pane)) : h('div', { class: 'watch' }, hole, h('div', { class: 'below' }, pane, more)) };
+  const start = () => { if (aside && aside !== me) shut(); return (me.player ||= createPlayer({ live: true, onnext: () => move(1), onprev: () => move(-1), ...common(me) })); };
+  if (id) start(); else { hole.append(h('div', { class: 'state' }, icon('live_tv'), h('p', null, t('pick_channel')))); pane.append(h('p', { class: 'dim' }, rich(t('keys')))); }
 
   function select(c) {
     now = c;
     me.hash = `#/channel/${c.id}`;
     if (page === me) history.replaceState(history.state, '', me.hash);
     store.addRecent(c.id);
-    player.open({ url: api.liveUrl(c.id), title: c.n, sub: '', art: c.l });
+    hole.replaceChildren();
+    start().open({ url: api.liveUrl(c.id), title: c.n, sub: '', art: c.l });
     const epg = h('div', { class: 'epg' });
     pane.replaceChildren(h('div', { class: 'chan-top' }, picture(c.l, c.n, 'logo'), h('div', null, h('h1', null, c.n), h('p', null, place(c))), star(c.id)), epg);
     more.querySelectorAll('.row').forEach((r) => r.classList.toggle('now', r.dataset.id === c.id));
@@ -253,16 +286,23 @@ function channel(id) {
     if (!list.length) return box.replaceChildren(h('p', { class: 'dim' }, t('no_guide')));
     const on = list[0].from <= Date.now() ? list[0] : null;
     box.replaceChildren(...[on && h('div', { class: 'now-on' }, h('small', null, `${t('now')} · ${hour(on.from)} – ${hour(on.to)}`), h('strong', null, on.title), h('span', { class: 'prog' }, h('i', { style: `width:${Math.min(100, ((Date.now() - on.from) * 100) / (on.to - on.from))}%` }))),
-      ...list.slice(on ? 1 : 0, on ? 3 : 2).map((p) => h('p', { class: 'next-on' }, h('small', null, hour(p.from)), p.title))].filter(Boolean));
+      ...list.slice(on ? 1 : 0, two ? 6 : on ? 3 : 2).map((p) => h('p', { class: 'next-on' }, h('small', null, hour(p.from)), p.title))].filter(Boolean));
     timer = setTimeout(() => guide(c, box), Math.min(20 * 60e3, Math.max(60e3, (on ? on.to : list[0].from) - Date.now() + 5000)));
   }
-  fill(more, async () => {
+  const beside = () => live(theme, { pick: (c) => { items = queue.items; if (c !== now) select(c); }, now: () => now?.id }).el;
+  if (two && !id) more.append(beside()); else fill(more, async () => {
     const all = await api.channels(), c = all.find((x) => x.id === id);
     if (gone) return null;
     if (!c) return empty(t('no_channels'), h('a', { class: 'btn', href: '#/live' }, t('live_tv')));
     if (!queue.items.some((x) => x.id === id)) setQueue(cat(c.c), all.filter((x) => x.c === c.c));
     items = queue.items;
     now = c;
+    if (two) {
+      // Si el canal no sale en lo que estaba escogido, se enseña su categoría
+      if (!(tune.category ? tune.category === c.c : tune.theme && tune.theme !== 'favorites' && inTheme(tune.theme, [c]).length)) Object.assign(tune, { theme: '', category: c.c, country: '' });
+      select(c);
+      return beside();
+    }
     // La lista empieza cerca del canal elegido
     const i = Math.max(0, items.findIndex((x) => x.id === id) - 2), near = [...items.slice(i), ...items.slice(0, i)];
     const list = lazy(h('div', { class: 'rows' }), near, (x) => { const r = row(x, (e) => { e.preventDefault(); if (x !== now) { select(x); scrollTo({ top: 0, behavior: 'smooth' }); } }); r.dataset.id = x.id; r.classList.toggle('now', x.id === now?.id); return r; });
@@ -533,7 +573,7 @@ function profile() {
     h('section', { class: 'card' }, h('div', { class: 'who' }, h('span', { class: 'face' }, icon('person')), h('div', null, h('strong', null, s.user), h('span', { class: 'live-dot' }, t('active')))), line(t('expires'), a.exp ? api.date(a.exp) : t('never')), a.max && a.max !== '0' && line(t('devices'), a.max)),
     h('section', { class: 'items' }, item('language', t('language'), language, lang === 'es' ? 'Español' : 'English'), item('hd', t('quality_of'), quality, store.quality() || t('q_auto')),
       IOS && standalone() && item('pip', t('pip'), outside), item('refresh', t('refresh'), async () => { await api.refreshAll(); kept.clear(); sheets.clear(); talks.clear(); forget(); toast(t('refreshed')); }),
-      !standalone() && item('phone', t('install'), install), item('chat', t('help'), whatsapp(t('wa_help')), PHONE), item('logout', t('sign_out'), out)),
+      !standalone() && item(PC ? 'screen' : 'phone', t('install'), install), item('chat', t('help'), whatsapp(t('wa_help')), PHONE), item('logout', t('sign_out'), out)),
     h('p', { class: 'ver' }, `Husky TV · ${t('version', VERSION)}`), english.credited() && h('p', { class: 'ver' }, 'English titles and posters from TMDB. This product uses the TMDB API but is not endorsed or certified by TMDB.')) };
 }
 
@@ -543,7 +583,7 @@ let page = null, at = 0;
 
 function build() {
   const [a = '', b, c, d] = location.hash.replace(/^#\/?/, '').split('/').map((x) => { try { return decodeURIComponent(x); } catch { return x; } });
-  if (a === 'live') return live(b);
+  if (a === 'live') return desk() ? channel('', b || '') : live(b);
   if (a === 'channel' && b) return channel(b);
   if (a === 'movies' || a === 'series') return b ? category(a, b) : catalog(a);
   if (a === 'movie' && b) return detail('movie', b);
@@ -557,7 +597,7 @@ function build() {
 const tabs = document.getElementById('tabs');
 function drawTabs(on) {
   tabs.replaceChildren(...[['home', 'home', '#/'], ['live', 'live_tv', '#/live'], ['movies', 'movie', '#/movies'], ['series', 'video_library', '#/series'], ['profile', 'person', '#/profile']]
-    .map(([k, i, href]) => h('a', { href, 'aria-current': k === on ? 'page' : null, onclick: (e) => { if (location.hash === href || (k === 'home' && !location.hash)) { e.preventDefault(); scrollTo({ top: 0, behavior: 'smooth' }); } } }, icon(i), h('span', null, t(k)))));
+    .map(([k, i, href]) => h('a', { href, 'aria-current': k === on ? 'page' : null, onclick: (e) => { if (k === 'live' && page.desk) return e.preventDefault(); if (location.hash === href || (k === 'home' && !location.hash)) { e.preventDefault(); scrollTo({ top: 0, behavior: 'smooth' }); } } }, icon(i), h('span', null, t(k)))));
 }
 
 function render(fresh = true) {
@@ -577,9 +617,9 @@ function render(fresh = true) {
   big?.player.small(false);
   if (again) page.show?.();
   document.title = `${page.title} · Husky TV`;
-  document.body.className = page.bare ? 'bare' : page.full ? `full ${page.dark ? 'dark' : ''}` : page.over ? 'over' : '';
+  document.body.className = page.bare ? 'bare' : page.full ? `full ${page.dark ? 'dark' : ''} ${page.desk ? 'desk' : ''}` : page.over ? 'over' : '';
   navidad(page);
-  tabs.hidden = !!(page.bare || page.full);
+  tabs.hidden = !!(page.bare || (page.full && !page.desk));
   if (!tabs.hidden) drawTabs(page.tab || (page.title === t('home') ? 'home' : ''));
   scrollTo(0, again ? page.y : 0);
   page.ready?.();
@@ -602,6 +642,9 @@ document.documentElement.lang = lang;
 render();
 // La letra se pide después de pintar: si Google tarda, la app abre igual
 document.head.append(h('link', { rel: 'stylesheet', href: 'https://fonts.googleapis.com/css2?family=Archivo:ital,wdth,wght@0,100..118,400..900;1,100..118,400..900&display=swap' }));
+
+// Al hacer la ventana más ancha o más angosta cambia la vista; lo que se está viendo no se corta
+if (PC) wide.addEventListener('change', () => { kept.clear(); if (!page.player && !aside) render(); });
 
 // La cuenta se revisa al abrir y al volver a la app: si venció, se avisa
 let checked = 0;

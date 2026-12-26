@@ -1,5 +1,6 @@
 /** El reproductor. iPhone usa el suyo (HLS nativo); Android usa hls.js, que se descarga solo la primera vez. */
 import { HLS_URL, HLS_HASH, VERSION } from './config.js';
+import { IOS, ANDROID, PC } from './device.js';
 import { t } from './i18n.js';
 import { icon } from './icons.js';
 import { h, button, script, sheet, clock, toast } from './ui.js';
@@ -9,14 +10,13 @@ import { scenes } from './scenes.js';
 import { describe, sharp, QUALITIES } from './voices.js';
 
 const ua = navigator.userAgent;
-export const IOS = /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
-export const ANDROID = /Android/.test(ua);
 const APPLE = IOS || /^Apple/.test(navigator.vendor);
 const installed = navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
 const SYSTEM = `${IOS ? `iOS ${(/OS (\d+[_.]\d+)/.exec(ua) || /Version\/(\d+\.\d+)/.exec(ua) || [])[1]?.replace('_', '.') || '?'}` : ANDROID ? `Android ${(/Android (\d+)/.exec(ua) || [])[1] || '?'}` : 'PC'} · ${VERSION}`;
 
 // Un solo <video> para toda la app: el iPhone deja arrancar solo al que la persona ya tocó una vez
 const video = h('video', { playsinline: true, 'webkit-playsinline': true, 'x-webkit-airplay': 'allow', preload: 'auto' });
+if (PC) { const { v, off } = store.volume(); video.volume = v; video.muted = off; }
 // Al salir de la app, el iPhone pausa el video pero no a un <audio>: ahí sigue sonando lo que se estaba viendo
 const sound = IOS && h('audio', { preload: 'auto' });
 // El primer toque en la app les da ese permiso: así la película arranca sola aunque antes haya que buscar el idioma
@@ -97,20 +97,34 @@ export function createPlayer(o) {
   const ten = (name, by) => { const b = button('pb', name, t(name), () => seek(by)); b.append(h('i', { 'aria-hidden': 'true' }, '10')); return b; };
   const toggle = () => (media.paused ? resume() : halt()), play = button('pb main', 'pause', t('pause'), toggle), play2 = button('pb pp', 'pause', t('pause'), toggle);
   const time = h('span', { class: 'time' }), end = h('span', { class: 'time' }), shot = h('span', { class: 'shot' }), when = h('b');
-  const bar = h('div', { class: 'pbar', role: 'slider', tabindex: 0, 'aria-label': t('position'), 'aria-valuemin': 0, onpointerdown: take, onpointermove: carry, onpointerup: leave, onpointercancel: leave }, h('i'), h('div', { class: 'scene' }, shot, when));
+  const bar = h('div', { class: 'pbar', role: 'slider', tabindex: 0, 'aria-label': t('position'), 'aria-valuemin': 0, onpointerdown: take, onpointermove: carry, onpointerup: leave, onpointercancel: leave }, h('i'), h('div', { class: 'scene' }, shot, when), PC && h('b', { class: 'tip' }));
   const tool = (name, label, act, hidden = false) => h('button', { type: 'button', class: 'pb wide', hidden, onclick: act }, icon(name), h('span', null, label));
   const audio = tool('language', t('language'), pickAudio, true), grade = tool('hd', t('quality'), pickGrade, true), fit = tool('fit', t('fill'), () => { store.setFit(filled ? 'whole' : 'fill'); size(); }, true);
   // Instalada en el iPhone ya llena la pantalla: ahí ese botón solo abriría el reproductor del iPhone, sin idiomas ni calidad
   const fs = o.live ? button(document.body.requestFullscreen ? 'pb' : 'pb upright', 'full', t('full'), full) : tool('full', t('full'), full, !document.body.requestFullscreen && (installed || !video.webkitEnterFullscreen));
   const air = button('pb', 'airplay', t('airplay'), () => video.webkitShowPlaybackTargetPicker());
   air.hidden = true;
+  // Volumen, solo en la computadora
+  const hush = () => { video.muted = !video.muted; if (!video.muted && !video.volume) video.volume = 0.5; };
+  const louder = (by) => { video.muted = false; video.volume = Math.min(1, Math.max(0, Math.round((video.volume + by) * 20) / 20)); };
+  const level = PC && h('input', { type: 'range', min: 0, max: 1, step: 0.02, 'aria-label': t('volume'), oninput: () => { video.muted = false; video.volume = Number(level.value); }, onchange: () => level.blur() });
+  const horn = PC && button('pb', 'audio', t('mute'), hush), volume = PC && h('div', { class: 'volume' }, horn, level);
+  function loud() {
+    const v = video.muted ? 0 : video.volume;
+    level.value = v;
+    level.style.setProperty('--v', `${v * 100}%`);
+    horn.replaceChildren(icon(v ? 'audio' : 'hush'));
+    horn.title = t(v ? 'mute' : 'unmute');
+    horn.setAttribute('aria-label', horn.title);
+  }
+  if (PC) { loud(); on(video, 'volumechange', () => { loud(); store.setVolume(video.volume, video.muted); }); }
   const mute = h('a', { class: 'btn small nosound', hidden: true });
-  const el = h('div', { class: `player ${o.live ? 'is-live' : 'is-vod'} on` }, video, h('div', { class: 'tap', onclick: tap, onpointerdown: hold, onpointermove: drag, onpointerup: drop, onpointercancel: drop, ontouchmove: tight }), spin, note,
+  const el = h('div', { class: `player ${o.live ? 'is-live' : 'is-vod'} on` }, video, h('div', { class: 'tap', onclick: tap, ondblclick: () => PC && full(), onpointerdown: hold, onpointermove: drag, onpointerup: drop, onpointercancel: drop, ontouchmove: tight }), spin, note,
     h('div', { class: 'ptop' }, button('pb', 'arrow_back', t('back'), o.onback), h('div', { class: 'pname' }, title, sub), air, button('pb', 'pip', t('mini'), shrink)),
     h('div', { class: 'pmid' }, o.live
       ? [button('pb', 'left', t('prev_ch'), o.onprev), play, button('pb', 'right', t('next_ch'), o.onnext)]
       : [ten('back10', -10), play, ten('fwd10', 10)]),
-    h('div', { class: 'pbot' }, o.live ? [h('span', { class: 'onair' }, t('live')), h('span', { class: 'gap' }), fit, audio, fs] : [time, bar, end, h('div', { class: 'tools' }, audio, grade, fit, fs, o.onnext && tool('next', t('next_ep'), o.onnext))]), mute, msg,
+    h('div', { class: 'pbot' }, o.live ? [h('span', { class: 'onair' }, t('live')), volume, h('span', { class: 'gap' }), fit, audio, fs] : [time, bar, end, h('div', { class: 'tools' }, volume, audio, grade, fit, fs, o.onnext && tool('next', t('next_ep'), o.onnext))]), mute, msg,
     h('div', { class: 'pmini' }, h('button', { type: 'button', class: 'grow', 'aria-label': t('grow'), onclick: () => !slid && o.onbig(), onpointerdown: hold, onpointermove: drag, onpointerup: drop, onpointercancel: drop, ontouchmove: tight }), play2, button('pb px', 'close', t('close'), o.onclose)));
   stage.append(el);
 
@@ -122,6 +136,7 @@ export function createPlayer(o) {
   let tapped = 0;
   function tap(e) {
     if (slid) return;
+    if (PC) { toggle(); return show(); } // un clic pausa; dos, pantalla completa
     // Dos toques seguidos a un lado: 10 segundos
     const now = Date.now(), box = el.getBoundingClientRect(), side = (e.clientX - box.left) / box.width;
     if (!o.live && now - tapped < 300 && (side < 0.35 || side > 0.65)) { tapped = now; seek(side < 0.5 ? -10 : 10); return show(); }
@@ -349,10 +364,10 @@ export function createPlayer(o) {
       // Safari no dejó cambiar el audio de esta copia: se prueba de otra forma
       if (steady === 4 && media === video && src?.how === 'tracks' && (video.audioTracks?.length || 0) < 2) { bad.add(src.id); from = video.currentTime; return start(); }
       // Chrome puede mostrar la imagen y no abrir el sonido (AC3): se busca otra copia, o se ofrece VLC
-      if (steady === 6 && video.webkitAudioDecodedByteCount === 0 && video.webkitVideoDecodedByteCount > 0 && ANDROID && !video.muted) {
+      if (steady === 6 && video.webkitAudioDecodedByteCount === 0 && video.webkitVideoDecodedByteCount > 0 && (ANDROID || PC) && !video.muted) {
         if (!o.live) { bad.add(src.id); if (item.voices.source(bad)) { from = video.currentTime; return start(); } }
         mute.replaceChildren(t('no_sound'));
-        mute.href = vlcLink(o.live ? item.url : src.file.url);
+        if (!PC) mute.href = vlcLink(o.live ? item.url : src.file.url);
         mute.hidden = false;
       }
     } else if (still > (o.live ? 12000 : quiet > 12000 ? 12000 : blend ? 60000 : 25000)) { moved = Date.now(); lost(0); }
@@ -420,11 +435,18 @@ export function createPlayer(o) {
     carry(e);
   }
   function carry(e) {
-    if (!dragging) return;
+    if (!dragging) return hint(e);
     const box = bar.getBoundingClientRect();
     goal = Math.min(1, Math.max(0, (e.clientX - box.left) / box.width)) * video.duration;
     paint(goal);
     scene();
+  }
+  /** Con el ratón encima de la barra se dice la hora de ese punto. */
+  function hint(e) {
+    if (!PC || !isFinite(video.duration)) return;
+    const box = bar.getBoundingClientRect(), k = Math.min(1, Math.max(0, (e.clientX - box.left) / box.width));
+    bar.style.setProperty('--h', `${k * 100}%`);
+    bar.lastChild.textContent = clock(k * video.duration);
   }
   function leave(e) {
     if (!dragging) return;
@@ -528,7 +550,7 @@ export function createPlayer(o) {
   async function full() {
     if (document.fullscreenElement) return document.exitFullscreen();
     if (!el.requestFullscreen) return video.webkitEnterFullscreen?.(); // iPhone: solo el video puede llenar la pantalla
-    try { await el.requestFullscreen({ navigationUI: 'hide' }); await screen.orientation?.lock?.('landscape'); } catch { /* el celular no deja girar */ }
+    try { await el.requestFullscreen({ navigationUI: 'hide' }); if (!PC) await screen.orientation?.lock?.('landscape'); } catch { /* el celular no deja girar */ }
   }
   on(document, 'fullscreenchange', () => {
     fs.firstChild.replaceWith(icon(document.fullscreenElement ? 'small' : 'full'));
@@ -592,6 +614,7 @@ export function createPlayer(o) {
   // El cuadrito se arrastra a donde no estorbe; en grande, jalar el video hacia abajo lo hace chiquito
   function hold(e) {
     slid = false;
+    if (PC && !mini) return; // con el ratón, jalar el video no lo hace chiquito
     if (!e.isPrimary || e.button || (!mini && e.clientY < 40)) return; // desde la orilla de arriba se jala la cortina del celular
     flight?.finish();
     grab = { x: e.clientX, y: e.clientY };
@@ -655,8 +678,21 @@ export function createPlayer(o) {
   });
   on(window, 'pagehide', keep);
   on(window, 'online', () => { if (item && (el.classList.contains('bad') || tries)) open({ ...item, start: from }); });
-  if (!o.live) on(document, 'keydown', (e) => { if (mini || e.target.matches('input,button,a')) return; if (e.key === 'ArrowLeft') seek(-10); if (e.key === 'ArrowRight') seek(10); });
-  on(document, 'keydown', (e) => { if (e.key === ' ' && !mini && !e.target.matches('input,button,a')) { e.preventDefault(); toggle(); } });
+  /** El teclado de la computadora. */
+  function keys(e) {
+    if (mini || e.ctrlKey || e.metaKey || e.altKey || !(e.target instanceof Element) || document.querySelector('dialog[open]') || e.target.closest('input:not([type=range])')) return;
+    const press = e.target.closest('button, a'), list = e.target.closest('.lista'), key = e.key.length === 1 ? e.key.toLowerCase() : e.key;
+    if ((press && key === ' ') || (list && /^( |ArrowUp|ArrowDown)$/.test(key))) return; // ahí el teclado ya sirve para otra cosa
+    const act = { ' ': toggle, k: toggle, f: full, m: hush, ArrowUp: () => louder(0.05), ArrowDown: () => louder(-0.05), ArrowLeft: () => (o.live ? o.onprev() : seek(-10)), ArrowRight: () => (o.live ? o.onnext() : seek(10)) }[key];
+    if (!act) return;
+    e.preventDefault();
+    if (e.repeat && /^( |k|f|m)$/.test(key)) return;
+    act();
+    show();
+  }
+  if (PC) on(document, 'keydown', keys);
+  if (!PC && !o.live) on(document, 'keydown', (e) => { if (mini || e.target.matches('input,button,a')) return; if (e.key === 'ArrowLeft') seek(-10); if (e.key === 'ArrowRight') seek(10); });
+  if (!PC) on(document, 'keydown', (e) => { if (e.key === ' ' && !mini && !e.target.matches('input,button,a')) { e.preventDefault(); toggle(); } });
   if ('mediaSession' in navigator) for (const [name, fn] of [['play', resume], ['pause', halt], ['nexttrack', o.onnext || null], ['previoustrack', o.onprev || null]]) try { navigator.mediaSession.setActionHandler(name, fn); } catch { /* sin soporte */ }
 
   return {

@@ -1,4 +1,6 @@
 /** Textos en español e inglés. Por defecto, el idioma del celular. */
+import { PC } from './device.js';
+
 const T = {
   home: ['Inicio', 'Home'], live: ['En vivo', 'Live'], live_tv: ['TV en vivo', 'Live TV'], movies: ['Películas', 'Movies'], series: ['Series', 'Series'],
   profile: ['Perfil', 'Profile'], sports: ['Deportes', 'Sports'], news: ['Noticias', 'News'], college: ['Colegial', 'College'], favorites: ['Favoritos', 'Favorites'],
@@ -57,6 +59,16 @@ const T = {
   i_ios2: ['Baja y toca <b>Agregar a inicio</b>.', 'Scroll down and tap <b>Add to Home Screen</b>.'], i_ios3: ['Toca <b>Agregar</b>. Abre Husky TV desde su ícono y entra con tu cuenta.', 'Tap <b>Add</b>. Open Husky TV from its icon and sign in.'],
   i_and1: ['Abre esta página en <b>Chrome</b> y toca los <b>tres puntos</b> de arriba.', 'Open this page in <b>Chrome</b> and tap the <b>three dots</b> at the top.'], i_and2: ['Toca <b>Agregar a pantalla principal</b> o <b>Instalar app</b>.', 'Tap <b>Add to Home screen</b> or <b>Install app</b>.'], i_and3: ['Toca <b>Instalar</b>. Abre Husky TV desde su ícono.', 'Tap <b>Install</b>. Open Husky TV from its icon.'],
   i_pc: ['Abre este link en tu celular para instalarla.', 'Open this link on your phone to install it.'],
+  old_file_pc: ['Es un archivo viejo que la computadora no abre. En la TV sí se ve.', 'It’s an old file this computer can’t open. It does play on the TV.'],
+  v_format_pc: ['Este video viene en un formato que la computadora no abre. Prueba con otra calidad o en la TV.', 'This video is in a format this computer can’t open. Try another quality, or the TV.'],
+  no_sound_pc: ['Este sonido no se puede oír en la computadora', 'This sound can’t be played on a computer'], q_best_pc: ['La que mejor se ve en tu computadora', 'The one that looks best on your computer'],
+  automatic_pc: ['Automático (el de la computadora)', 'Automatic (computer language)'], install_pc: ['Instalar en la computadora', 'Install on this computer'],
+  sign_out_text_pc: ['Se borran de esta computadora tus favoritos y lo que estabas viendo.', 'Your favorites and watch history are removed from this computer.'],
+  i_banner_pc: ['Instala la app en tu computadora', 'Install the app on your computer'], i_title_pc: ['Pon Husky TV en tu computadora', 'Put Husky TV on your computer'], i_text_pc: ['Se abre en su propia ventana, con su icono en el escritorio.', 'It opens in its own window, with its icon on your desktop.'],
+  i_pc1: ['En <b>Chrome</b> o <b>Edge</b>, abre el menú de los <b>tres puntos</b>.', 'In <b>Chrome</b> or <b>Edge</b>, open the <b>three dots</b> menu.'], i_pc2: ['Busca <b>Instalar</b> Husky TV. En Edge está en <b>Aplicaciones</b>, y en Chrome en <b>Transmitir, guardar y compartir</b>.', 'Look for <b>Install</b> Husky TV. In Edge it’s under <b>Apps</b>, in Chrome under <b>Cast, save, and share</b>.'],
+  wa_help_pc: ['Hola, necesito ayuda con Husky TV en la computadora', 'Hi, I need help with Husky TV on my computer'],
+  volume: ['Volumen', 'Volume'], mute: ['Quitar el sonido', 'Mute'], unmute: ['Poner el sonido', 'Unmute'], row_left: ['Ver los de antes', 'Scroll left'], row_right: ['Ver más', 'Scroll right'], pick_channel: ['Elige un canal de la lista', 'Pick a channel from the list'],
+  keys: ['Teclado: <b>F</b> pantalla completa, <b>espacio</b> pausa, <b>flechas</b> volumen y canal, <b>M</b> sin sonido', 'Keyboard: <b>F</b> full screen, <b>space</b> pause, <b>arrows</b> volume and channel, <b>M</b> mute'],
   wa_account: ['Hola, quiero una cuenta de Husky TV', 'Hi, I want a Husky TV account'], wa_help: ['Hola, necesito ayuda con Husky TV en el celular', 'Hi, I need help with Husky TV on my phone'],
   other_cat: ['Sin categoría', 'Uncategorized'], untitled: ['Sin título', 'Untitled'],
 };
@@ -74,7 +86,7 @@ export function setLang(v) {
 }
 
 export function t(key, ...args) {
-  const s = T[key] ? T[key][lang === 'es' ? 0 : 1] : key;
+  const say = (PC && T[`${key}_pc`]) || T[key], s = say ? say[lang === 'es' ? 0 : 1] : key; // los textos que en la computadora dicen otra cosa terminan en _pc
   return args.length ? s.replace(/\{(\d)\}/g, (_, i) => args[i]) : s;
 }
 

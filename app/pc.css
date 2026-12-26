@@ -1,0 +1,61 @@
+/* La app en una computadora. Solo se usa con la clase "pc", que pone js/device.js: en el celular no cambia nada. */
+.pc { scrollbar-width: thin; scrollbar-color: #4d3434 transparent }
+.pc::-webkit-scrollbar { display: block }
+
+/* Filas que corren de lado: una flecha en cada orilla */
+.rail-box { position: relative }
+.turn { position: absolute; z-index: 3; top: 0; bottom: 0; display: grid; place-items: center; width: 54px; color: #fff; opacity: 0; transition: opacity .15s }
+.turn .i { width: 34px; height: 34px; padding: 5px; background: #070606cc; border-radius: 50% }
+.turn.before { left: 0; background: linear-gradient(90deg, #070606e0, transparent) } .turn.after { right: 0; background: linear-gradient(270deg, #070606e0, transparent) }
+.rail-box:hover .turn, .turn:focus-visible { opacity: 1 } .rail-box.first .before, .rail-box.last .after { opacity: 0; pointer-events: none }
+.pc .poster .pic, .pc .chan .pic { transition: scale .18s, box-shadow .18s } .pc .poster:hover .pic, .pc .chan:hover .pic { scale: 1.04; box-shadow: 0 0 0 2px var(--vivo) } .pc .poster:hover .poster-n { color: var(--blanco) } .pc .rail { padding-block: 6px }
+.pc .chips { flex-wrap: wrap } .pc .chips > a:hover, .pc .chips > button:hover, .pc .select:hover, .pc .voice:hover, .pc .install:hover, .pc .expiry:hover { filter: brightness(1.35) } .pc .opt:hover { color: var(--blanco); background: #ffffff0d } .pc .item:hover > span { color: #ff9c9c }
+
+/* Reproductor: volumen, la hora al pasar por la barra, y el puntero que se esconde */
+.volume { display: flex; align-items: center; gap: 4px }
+.volume input { width: 96px; height: 26px; appearance: none; cursor: pointer; border-radius: 4px }
+.volume input::-webkit-slider-runnable-track { height: 5px; border-radius: 3px; background: linear-gradient(90deg, #fff var(--v, 100%), #ffffff57 var(--v, 100%)) }
+.volume input::-webkit-slider-thumb { appearance: none; width: 14px; height: 14px; margin-top: -4.5px; background: #fff; border-radius: 50% }
+.volume input::-moz-range-track { height: 5px; border-radius: 3px; background: #ffffff57 } .volume input::-moz-range-progress { height: 5px; border-radius: 3px; background: #fff } .volume input::-moz-range-thumb { width: 14px; height: 14px; border: 0; background: #fff; border-radius: 50% }
+.pc .tools { position: relative } .tools .volume { position: absolute; left: -6px; top: 0; height: 46px }
+.pc .is-live .pbot { padding: 40px 14px 8px 18px; gap: 10px } .pc .player:not(.on, .mini, .bad) { cursor: none } .pc .tap { touch-action: auto }
+.tip { position: absolute; bottom: calc(100% - 8px); left: var(--h, 0%); translate: -50%; padding: 3px 9px; font-size: 13px; font-variant-numeric: tabular-nums; background: #000000c7; border-radius: 7px; opacity: 0; pointer-events: none; transition: opacity .12s } .pbar:hover .tip { opacity: 1 } .scrub .tip, .tip:empty { opacity: 0 !important }
+.pc .pbar:hover::before { height: 8px; border-radius: 4px }
+
+@media (min-width: 900px) {
+  .pc { --barra: 224px; --lista: clamp(330px, 27vw, 430px); --tabs: 0px; --lado: 32px; --piso: 22px; --mini: min(26vw, 380px) }
+
+  /* El menú, a la izquierda */
+  .pc body:not(.bare, .full), .pc body.desk { padding-left: var(--barra) }
+  .pc #tabs { inset: 0 auto 0 0; flex-direction: column; justify-content: flex-start; gap: 4px; width: var(--barra); padding: 0 12px; background: #0c0909; border: 0; border-right: 1px solid var(--linea) }
+  .pc #tabs::before { content: ""; height: 58px; margin: 18px 0 20px; background: url(img/logo_husky_tv.webp) 50% / contain no-repeat } .navidad.pc #tabs::before { background-image: url(img/navidad-logo.webp) }
+  .pc #tabs a { flex: none; display: flex; align-items: center; justify-content: flex-start; gap: 14px; max-width: none; height: 50px; padding: 0 14px; font-size: 16px; border-radius: 12px; transition: background .15s, color .15s }
+  .pc #tabs a:hover { color: var(--blanco); background: #ffffff0f } .pc #tabs a[aria-current] { background: #3a0c0c; box-shadow: inset 3px 0 var(--vivo) }
+
+  .pc #app { max-width: 1680px } .pc body:not(.bare) .hero .logo { display: none } .pc .hero { justify-content: flex-end; height: 220px }
+  .pc .tiles { gap: 14px } .pc .tile { min-height: 170px } .pc .tile.w1 { min-height: 128px } .pc .tile.w1 strong { font-size: 17px }
+  .pc .rail { gap: 14px } .pc .rail .poster, .pc .rail .cover { width: clamp(146px, 11vw, 178px) } .pc .grid { grid-template-columns: repeat(auto-fill, minmax(clamp(146px, 11vw, 178px), 1fr)) } .pc .poster-n { font-size: 14px }
+  .pc .detail { max-width: 1120px } .pc .detail .art { height: 420px; margin-bottom: -170px } .pc .detail-top { grid-template-columns: 210px 1fr; gap: 26px } .pc .detail .voice { max-width: 560px }
+  .pc .pb.float { left: calc(var(--barra) + 14px); top: 14px } .pc .full:not(.desk) .pb.float { left: 14px }
+  .pc .card, .pc .items { max-width: 760px }
+  .pc #toast { left: calc(50% + var(--barra) / 2); bottom: 26px } .pc .full:not(.desk) #toast { left: 50% }
+
+  /* TV en vivo: la lista a la izquierda, y el canal a la derecha */
+  .pc body.desk { height: 100dvh; padding-bottom: 0; overflow: hidden } .pc body.desk #app { max-width: none }
+  .two { display: grid; grid-template-columns: var(--lista) minmax(0, 1fr); height: 100dvh }
+  .lista { min-width: 0; overflow-y: auto; overscroll-behavior: contain; border-right: 1px solid var(--linea); scrollbar-width: thin; scrollbar-color: #4d3434 transparent; --lado: 16px }
+  .lista .find { height: 44px; margin: 0 var(--lado) 12px } .lista .filters { flex-wrap: wrap } .lista .select { flex: none; max-width: 100% } .lista .chips > * { min-height: 34px; padding: 0 12px; font-size: 14px }
+  .screen { min-width: 0; overflow-y: auto; scrollbar-width: none }
+  .two .hole, .pc .desk .player.is-live:not(.mini) { aspect-ratio: 16/9; max-height: calc(100dvh - 210px) } .two .hole { display: grid; place-items: center; background: #000 } .two .hole .i { width: 58px; height: 58px; color: #5a3b3b }
+  .pc .desk .player.is-live:not(.mini) { inset: 0 0 auto calc(var(--barra) + var(--lista)); width: auto; max-width: none; margin: 0 }
+  .two .chan-info { padding: 20px 28px 28px; border: 0 } .two .chan-top h1 { font-size: 24px } .two .epg { max-width: 760px } .pc .desk .is-live .ptop > button:first-child { display: none } .pc .desk .is-live .pname { padding-left: 12px }
+
+  /* El cuadrito no tapa el menú */
+  .pc .player.mini { left: calc(var(--barra) + 16px + var(--x, 1) * (100% - var(--barra) - var(--mini) - 38px)) } .pc body.full:not(.desk) .player.mini { left: calc(16px + var(--x, 1) * (100% - var(--mini) - 38px)) }
+}
+/* Ventana mediana: el menú solo con iconos */
+@media (min-width: 900px) and (max-width: 1199px) {
+  .pc { --barra: 78px; --lista: 320px } .pc #tabs { padding: 0 8px } .pc #tabs::before { height: 40px; background: url(img/icon-192.png) 50% / contain no-repeat !important; border-radius: 10px }
+  .pc #tabs a { flex-direction: column; justify-content: center; gap: 3px; height: 60px; padding: 0; font-size: 11.5px }
+}
+@media (max-width: 899px) { .two { display: flex; flex-direction: column-reverse } .two .hole { max-height: 62dvh } .pc .desk #tabs { display: none } }

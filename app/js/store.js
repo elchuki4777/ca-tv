@@ -64,6 +64,9 @@ export const quality = () => read('quality', '');
 export const setQuality = (v) => write('quality', v);
 export const fit = () => read('fit', '');
 export const setFit = (v) => write('fit', v);
+/** El volumen de la computadora; en el celular lo llevan sus botones. */
+export const volume = () => read('volume', { v: 1, off: false });
+export const setVolume = (v, off) => write('volume', { v, off });
 /** Un aviso que solo hace falta ver la primera vez. */
 export function first(name) { const l = read('seen', []); if (l.includes(name)) return false; write('seen', [...l, name]); return true; }
 
